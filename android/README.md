@@ -1,0 +1,157 @@
+# Lobbycard for Android TV
+
+Server and Standalone modes, Android TV 8.0 or later. The `api` module and build foundation
+come from Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE).
+The Lobbycard application has its own package, plugin UUID and settings screen.
+
+## Build
+
+Use JDK 17, Android SDK platform 36 and Build Tools 36.0.0. From `android/`:
+
+```sh
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_HOME=/path/to/Android/Sdk
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The separate unmodified Sofadrop baseline APK is for build comparison only.
+It was built from the commit in NOTICE using `:app:assembleGithubDebug`
+and `:app:testGithubDebugUnitTest`. No API credentials are bundled.
+
+## Use
+
+Press OK on **Mode** to switch. A successful preview activates the selected
+mode and theme for Projectivy. The saved server address survives mode changes.
+
+**Standalone:** Choose Manage accounts → TMDB and enter a TMDB API key or read token.
+MDBList is a separate account with its own API key and supplies optional ratings
+plus Watchlist and Watched history lists. Updating TMDB replaces only the TMDB
+key and preserves a saved MDBList key; removing TMDB removes all saved accounts.
+Credentials are encrypted using Android Keystore and excluded from backups. Removal leaves
+cached images available. Open **Appearance and rotation** and use Left/Right to
+choose COLOR or DARK, 4K (default) or 1080p, and batch size. Select Done, then
+Generate. Back cancels changes in the panel. The TV needs internet access to fetch
+lists from the selected service, artwork and ratings. It renders directly at the
+chosen resolution. COLOR includes fine grain in the blurred background, with softer
+monochrome grain in 1080p; DARK keeps a black background.
+
+**Batch size:** Choose 1–100 titles (default 40). Press OK for presets or
+Left/Right for single steps. Generate renders one title at a time, skipping
+duplicates and missing artwork. Keep the app open until it finishes. Cancel
+stops after the current title and keeps the old set. Storage must accommodate
+both sets during generation. A smaller source can yield fewer wallpapers.
+Scheduled refreshes reuse eligible files, introduce one new title when
+available and fill vacancies. The previous set stays available during outages.
+
+Press OK on the source button. First choose a service, then its nested menu opens:
+an Account row sits at the top and the service's lists are directly underneath.
+Each list cycles between Movies, TV series and Both with Left/Right; the bar under
+the row shows the choice. Press OK to select the list, or Back to cancel. Greyed
+lists need that service's account and become available after connecting it in the
+Account row or in **Manage accounts**. Account management remains available in
+both places without changing the source. Saved means credentials exist on this TV;
+the service may still require renewed access.
+
+- **TMDB:** Weekly trending, Popular, Top rated, In cinemas and Upcoming. These
+  lists use the TMDB key or read token and work with Movies, TV series or Both.
+- **Trakt:** Trending, Popular, In cinemas, Top rated and Upcoming are public
+  lists that work without connecting an account. Builds with an activation host
+  fetch the public Trakt client ID from it; otherwise a saved Trakt client ID is
+  used. Watchlist, Favorites and History need an account and are greyed out until
+  one is connected. A paired account uses the authenticated user's private lists
+  and renews tokens before expiry when fetching titles. Lobbycard requests up to
+  100 entries. Older public username accounts continue working until you reconnect.
+- **Simkl:** Trending today, this week and this month are public lists. Plan to
+  Watch and History need an account. Reconnect if access is revoked. The TV
+  caches IDs, status and timestamps in app-private storage and checks for changes
+  before syncing.
+- **MDBList:** Set an MDBList API key as its own account. The key supplies
+  ratings and the Watchlist and Watched history lists. Items missing a TMDB ID
+  are resolved from their IMDb or TVDB ID.
+- **Letterboxd:** Set a public username to read Recent diary from the public RSS
+  feed, the Watchlist, and the member's public lists. Popular this week works
+  without a username. Official lists include six curated Letterboxd lists (Top
+  500, Top 250 fans, Top 250 animated, Top 250 miniseries, movies everyone
+  should watch, and four favorites interviews), and My lists adds custom list
+  URLs. Open My lists and scan the QR code to manage lists from a phone on the
+  same Wi-Fi network. Entries are matched on TMDB; films count as Movies and any
+  television match as Mini Series, the series option shown for Letterboxd.
+  Letterboxd offers no official account list API for this use.
+- **Jellyfin:** Choose Manage accounts → Jellyfin (or the Account row in the
+  Jellyfin menu). Sign in on the TV with the server URL (including scheme and
+  port), username and password, or enter the URL and choose Quick connect: type the
+  shown code into a signed-in Jellyfin client under Settings → Quick Connect and
+  Lobbycard signs in once it is approved. Prefer HTTPS. HTTP exposes credentials in
+  transit; use only on a trusted LAN. Lobbycard encrypts the URL, user ID, device ID and
+  session token and does not save the password. It scans movies and series visible
+  to this user across libraries, using their TMDB IDs for artwork and metadata.
+  Items without those IDs are skipped. Removing access deletes local credentials;
+  revoke the session in Jellyfin to invalidate it on the server.
+- **Plex:** Choose Manage accounts → Plex (or the Account row in the Plex menu),
+  scan the QR code or open plex.tv/link, and enter the displayed code. Lobbycard
+  lists servers on the Plex account, selects an owned or first available server
+  and prefers a local connection. Library and Recently added read movies and
+  series with TMDB IDs; items without those IDs are skipped. Removing access
+  deletes local credentials; revoke the device in Plex to end its session.
+
+History covers the last 30 days. Watchlists have no watch-date cutoff. Tracking
+sources require TMDB IDs and available artwork. Changing source or the
+Movies/TV series/Both choice starts a new rotation after a successful render.
+Removing access leaves the cached wallpapers available.
+
+### Connect by phone
+
+In a build configured for activation, open **Manage accounts → Trakt** or
+**Simkl**, or the Account row at the top of that service's library menu. Scan
+the QR code or open the displayed address on your phone, enter the TV code and
+approve. The TV checks for approval automatically. Cancel stops checking.
+Request another code if it expires. Reconnecting replaces local access only
+after approval. Disconnect removes local access; revoke Lobbycard on the
+provider's website to invalidate its session.
+
+The QR contains only the provider website. Trakt tokens pass through the
+Lobbycard activation host during pairing and renewal. The TV retrieves the
+public Trakt and Simkl application IDs from that host, then pairs directly with
+Simkl. Both providers send lists directly to the TV. The wallpaper server is separate.
+
+Developers: see [activation deployment](../server/auth/README.md). Without
+`lobbycardAuthOrigin`, builds offer manual setup (Trakt client ID and public
+username; Simkl client ID and access token). Never put provider secrets or
+user credentials in Gradle properties or the APK.
+
+**Server:** Start the [server](../server/README.md) and generate wallpapers. In Lobbycard
+enter the server's LAN host and port, choose COLOR or DARK, and connect.
+The server still sends a 4K JPEG. In 1080p mode the TV downsizes it before
+caching, so the download size stays the same.
+Press Right to focus the preview, Up/Down to browse, then OK for full screen.
+Back returns to setup.
+In Projectivy Premium choose Lobbycard under the launcher wallpaper settings.
+Projectivy receives the Standalone batch or up to two cached Server titles.
+Under **Appearance and rotation**, Refresh titles cycles through 10 minutes
+(default), 30 minutes, 1 hour, 6 hours and Manual. Auto-generate cycles through
+Every 12 hours, Every 24 hours (default), Every other day, Every 7 days and
+Off. Done saves both intervals for both modes. The provider requests fresh
+artwork on the first Projectivy call after the Refresh interval. When
+Auto-generate is due, Standalone renders a full new batch and Server asks the
+server to generate a fresh batch before fetching the current result. Projectivy
+sets the display interval for cached images. Cached titles remain available
+during outages. Refresh the preview to fetch another sample immediately.
+
+For optional Jellyfin actions the server sends `jellyfin://items/<id>`.
+Lobbycard converts the ID into an explicit Jellyfin Android TV `ItemId`
+intent when the installed app supports it. Launching a title starts a fresh
+Jellyfin task. This requires a configured library and matching account on TV.
+
+## Preview testing
+
+The temporary LAN preview shares only sample wallpapers and their status
+with the test TV. It depends on the development computer and preview process.
+For permanent use, point Lobbycard at your running server on the LAN.
+
+For the isolated preview container on the development computer, use
+`adb reverse tcp:15080 tcp:15080` with `127.0.0.1:15080` on the TV.
+This address only works while the container and ADB tunnel are available.
+To end that test, run `adb reverse --remove tcp:15080` and
+`docker stop lobbycard-tv-preview`. Change the address to the real server
+for normal use. Use plain HTTP only on a trusted network.

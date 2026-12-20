@@ -1,0 +1,15 @@
+services:
+  lobbycard:
+    build: .
+    image: lobbycard
+    container_name: lobbycard
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./output:/app/output
+      - ./data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -1,0 +1,37 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="tv.projectivy.plugin.permission.SEND_WALLPAPER_UPDATE"/>
+    <queries>
+        <package android:name="org.jellyfin.androidtv"/>
+    </queries>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-feature android:name="android.software.leanback" android:required="true"/>
+    <application android:label="@string/app_name" android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
+        android:banner="@drawable/banner"
+        android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <activity android:name=".SettingsActivity" android:exported="true"
+            android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".PreviewActivity" android:exported="false"/>
+        <service android:name=".WallpaperService" android:exported="true" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="tv.projectivy.plugin.WALLPAPER_PROVIDER"/>
+            </intent-filter>
+            <meta-data android:name="apiVersion" android:value="1"/>
+            <meta-data android:name="uuid" android:value="@string/plugin_uuid"/>
+            <meta-data android:name="name" android:value="@string/app_name"/>
+            <meta-data android:name="settingsActivity" android:value=".SettingsActivity"/>
+            <meta-data android:name="itemsCacheDurationMillis" android:value="60000"/>
+            <meta-data android:name="updateMode" android:value="1"/>
+        </service>
+        <provider android:name=".ArtworkProvider" android:authorities="${applicationId}.wallpapers"
+            android:exported="true"/>
+    </application>
+</manifest>

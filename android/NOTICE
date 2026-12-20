@@ -1,0 +1,16 @@
+Lobbycard for Android TV
+
+Based on rfmarcos' Sofadrop v1.2.4 (Apache License 2.0).
+https://github.com/rfmarcos/sofadrop/tree/v1.2.4
+Commit 47eddc6a12c1b837b5c3fbe47f1a8044f3c1d0cf
+Includes the Projectivy wallpaper provider API based on spocky's template:
+https://github.com/spocky/projectivy-plugin-wallpaper-provider
+
+Lobbycard retains the API module and adapts the Gradle build, launcher
+integration and JPEG sharing for an independent app and settings UI.
+Inter and Playfair Display are distributed under the SIL Open Font License
+in app/src/main/assets/OFL.txt.
+
+Monochrome service marks: Jellyfin, The Movie Database, Trakt and Simkl.
+Vector paths from Simple Icons (https://simpleicons.org, CC0 1.0),
+converted to Android VectorDrawable. Trademarks belong to their owners.
