@@ -93,6 +93,31 @@ class SettingsActivity : Activity() {
     private fun section(value: String) = label(value, 12, Color.rgb(200, 191, 192)).apply {
         setPadding(dp(12), 0, 0, 0)
     }
+    private fun roundedBox(fill: Int, radius: Int, strokeColor: Int? = null) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radius).toFloat()
+            if (strokeColor != null) setStroke(dp(1), strokeColor)
+        }
+    private fun linkRow(value: String, icon: Int = 0, action: () -> Unit) = button(value).apply {
+        Cinema.button(this, true)
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        textSize = 15f
+        setPadding(dp(12), 0, dp(8), 0)
+        setTextColor(android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_pressed),
+                intArrayOf(android.R.attr.state_focused), intArrayOf()),
+            intArrayOf(charcoal, charcoal, orange)))
+        if (icon != 0) icons(icon)
+        setOnClickListener { action() }
+    }
+    private fun openUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(this, "No browser available to open the link.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     /** Draw remote-key tokens (arrows and OK) as small circular keycaps inline. */
     private fun navHint(value: String): CharSequence {
@@ -1341,43 +1366,196 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun aboutMenu() {
-        val dialog = Menu("About Lobbycard")
+    private fun aboutMenu(focusCredits: Boolean = false) {
+        val prefs = Wallpapers.prefs(this)
+        val dialog = Menu("About")
         val panel = dialog.panel
-        panel.put(ImageView(this).apply {
-            setImageResource(R.drawable.lobby_logo)
-            scaleType = ImageView.ScaleType.FIT_START
-            contentDescription = "Lobbycard"
-        }, 38, 4)
-        panel.put(label("Version ${BuildConfig.VERSION_NAME}", 12, muted), 24, 4)
+        val boxFill = Color.rgb(30, 29, 37)
+        val boxStroke = Color.rgb(60, 57, 68)
+
+        fun toast(text: String) {
+            Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+        }
+
+        val icon = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Lobbycard icon"
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(16).toFloat())
+                }
+            }
+            clipToOutline = true
+        }
+        val badge = label("Up to date", 13, white).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            background = roundedBox(Color.rgb(42, 42, 48), 15)
+        }
+        val whatsNew = button("What’s new").apply {
+            textSize = 13f
+            setPadding(dp(10), 0, dp(12), 0)
+            icons(R.drawable.sparkles)
+            compoundDrawablePadding = dp(6)
+            setOnClickListener { toast("Release notes are coming soon.") }
+        }
+        val pills = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(badge, LinearLayout.LayoutParams(-2, dp(30)))
+            addView(whatsNew, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(8) })
+        }
+        val heroText = CinemaColumn(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("Lobbycard", 26, white), LinearLayout.LayoutParams(-1, dp(32)))
+            addView(label("Version ${BuildConfig.VERSION_NAME}", 14, muted),
+                LinearLayout.LayoutParams(-1, dp(22)))
+            addView(pills, LinearLayout.LayoutParams(-1, dp(30)).apply { topMargin = dp(8) })
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = roundedBox(boxFill, 14, boxStroke)
+            addView(icon, LinearLayout.LayoutParams(dp(68), dp(68)))
+            addView(heroText, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+        }
+        panel.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         panel.put(label(
-            "Wallpaper system for Android TV and Projectivy Launcher. Generate COLOR and DARK movie wallpapers on your TV, or connect to your own Lobbycard server.",
-            14, white).apply { maxLines = 3 }, 66, 10)
-        panel.put(section("Credits"), 24, 8)
+            "Cinematic movie and TV wallpapers for Android TV. Render on your TV or connect to your own Lobbycard server.",
+            13, muted).apply { maxLines = 2 }, 42, 12)
+
+        val heart = ImageView(this).apply {
+            setImageResource(R.drawable.heart)
+            imageTintList = android.content.res.ColorStateList.valueOf(orange)
+            contentDescription = null
+        }
+        val supportTitle = label("Support the project /\nRequest a feature", 17, white).apply {
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        val supportHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            addView(heart, LinearLayout.LayoutParams(dp(22), dp(22)).apply { topMargin = dp(2) })
+            addView(supportTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
+        }
+        val starHint = label("", 13, muted).apply { text = navHint("OK Star on GitHub") }
+        val supportLeft = CinemaColumn(this).apply {
+            gravity = Gravity.TOP
+            addView(supportHead, LinearLayout.LayoutParams(-1, -2))
+            addView(starHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
+        val supportBtn = button("Support").apply {
+            textSize = 13f
+            icons(R.drawable.heart)
+            compoundDrawablePadding = dp(6)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { openUrl(PROJECT_URL) }
+        }
+        val githubBtn = button("GitHub").apply {
+            textSize = 13f
+            icons(R.drawable.star)
+            compoundDrawablePadding = dp(6)
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { openUrl(PROJECT_URL) }
+        }
+        val actionBox = CinemaColumn(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = roundedBox(boxFill, 14, boxStroke)
+            addView(supportBtn, LinearLayout.LayoutParams(-1, dp(36)))
+            addView(githubBtn, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
+        }
+        val qrSide = dp(104)
+        val qr = ImageView(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            background = roundedBox(white, 12)
+            clipToOutline = true
+        }
+        Wallpapers.worker.execute {
+            val bitmap = runCatching {
+                Bitmap.createBitmap(
+                    Pairing("about", PROJECT_URL, "", "", 0, 0)
+                        .qrPixels(qrSide, charcoal, white),
+                    qrSide, qrSide, Bitmap.Config.ARGB_8888)
+            }.onFailure {
+                android.util.Log.w("Lobbycard", "QR code failed: ${it.javaClass.simpleName}")
+            }.getOrNull()
+            runOnUiThread {
+                if (bitmap != null && !isDestroyed && dialog.isShowing) qr.setImageBitmap(bitmap)
+            }
+        }
+        val supportRight = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(actionBox, LinearLayout.LayoutParams(dp(106), dp(104)))
+            addView(qr, LinearLayout.LayoutParams(qrSide, qrSide).apply { leftMargin = dp(10) })
+        }
+        val support = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(supportLeft, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(supportRight, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        }
+        panel.addView(support, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        val updates = linkRow("Check for updates") { toast("Update checks are coming soon.") }
+        panel.put(updates, 46, 16)
+        val report = linkRow("Report a bug / Share logs") { openUrl("$PROJECT_URL/issues") }
+        panel.put(report, 46, 4)
+        val crashRow = ToggleRow(this, "Send crash and device reports",
+            prefs.getBoolean("sendCrashReports", false)).apply {
+            changed = { on -> prefs.edit().putBoolean("sendCrashReports", on).apply() }
+        }
+        panel.put(crashRow, 46, 4)
+        lateinit var credits: Button
+        credits = navigation().apply {
+            text = "Credits & licenses"
+            icons(R.drawable.info, R.drawable.arrow_right)
+            setOnClickListener {
+                dialog.onBack = null
+                dialog.dismiss()
+                aboutCreditsMenu { aboutMenu(focusCredits = true) }
+            }
+        }
+        panel.put(credits, 48, 4)
+        val discord = linkRow("Join our Discord", R.drawable.chat) {
+            toast("Community link coming soon.")
+        }
+        panel.put(discord, 46, 4)
+        val statsRow = ToggleRow(this, "Stats for nerds",
+            prefs.getBoolean("statsForNerds", false)).apply {
+            changed = { on -> prefs.edit().putBoolean("statsForNerds", on).apply() }
+        }
+        panel.put(statsRow, 46, 4)
+
+        val done = button("Done")
+        dialog.pin(done, 48, 10)
+        done.setOnClickListener { dialog.dismiss() }
+        dialog.open(if (focusCredits) credits else updates, 560,
+            (resources.displayMetrics.heightPixels * 0.86).toInt())
+    }
+
+    private fun aboutCreditsMenu(back: () -> Unit) {
+        val dialog = Menu("Credits & licenses")
+        dialog.onBack = back
+        val panel = dialog.panel
         fun credit(text: String, height: Int) {
             panel.put(label(text, 13, muted).apply { maxLines = 3 }, height, 4)
         }
+        panel.put(section("Credits"), 26, 4)
         credit("Built on Sofadrop v1.2.4 by rfmarcos (Apache License 2.0).", 34)
         credit("Projectivy wallpaper provider API based on spocky’s template.", 24)
         credit("Inter and Playfair Display fonts under the SIL Open Font License.", 34)
         credit("Service marks and icons from Simple Icons (CC0 1.0) and their respective owners.", 34)
         credit("This product uses the TMDB API but is not endorsed or certified by TMDB.", 34)
-        panel.put(section("License"), 24, 10)
+        panel.put(section("License"), 26, 12)
         panel.put(label("Lobbycard is free software licensed under the Apache License 2.0.",
-            13, muted).apply { maxLines = 2 }, 34, 4)
-        val link = button("GitHub repository")
+            13, muted).apply { maxLines = 3 }, 46, 4)
         val done = button("Done")
-        dialog.pin(link, 46, 6)
-        dialog.pin(done, 48, 6)
-        link.setOnClickListener {
-            runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PROJECT_URL)))
-            }.onFailure {
-                Toast.makeText(this, "No browser available to open the project link.",
-                    Toast.LENGTH_SHORT).show()
-            }
-        }
-        done.setOnClickListener { dialog.dismiss() }
+        dialog.pin(done, 48, 10)
+        done.setOnClickListener { dialog.goBack() }
         dialog.open(done, 460, (resources.displayMetrics.heightPixels * 0.84).toInt())
     }
 
@@ -1651,11 +1829,16 @@ class SettingsActivity : Activity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
+        val saved = label("", 12, muted).apply {
+            setSingleLine(true)
+            visibility = View.GONE
+        }
         val counter = label("", 14)
         right.put(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
             addView(heading, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(12) })
+            addView(saved, LinearLayout.LayoutParams(-2, -1).apply { marginEnd = dp(12) })
             addView(counter, LinearLayout.LayoutParams(-2, -1))
         }, 36)
         val preview = WallpaperPreview(this).apply {
@@ -1719,7 +1902,7 @@ class SettingsActivity : Activity() {
             access.text = "Manage accounts"
             access.icons(R.drawable.account, R.drawable.arrow_right)
             connect.text = generateLabel()
-            status.text = if (local) "Generate wallpapers on this TV for Projectivy."
+            status.text = if (local) "Generate wallpapers on this TV."
                 else "Enter your Lobbycard server’s LAN address."
         }
         switch.setOnClickListener {
@@ -1735,7 +1918,7 @@ class SettingsActivity : Activity() {
                 media = chosen
                 controls()
                 status.text = if (feed.label.endsWith("History")) "Movies and series watched in the last 30 days."
-                    else "Generate to apply this source to Projectivy."
+                    else "Generate to apply this source."
             }
         }
         access.setOnClickListener {
@@ -1753,6 +1936,7 @@ class SettingsActivity : Activity() {
                 preview.tag = null
                 preview.setImageResource(R.drawable.scenery)
                 heading.text = "Wallpaper preview"
+                saved.visibility = View.GONE
                 counter.text = ""
                 val savedAny = cachedCards(prefs.all).any {
                     File(Wallpapers.folder(this), it.file).isFile
@@ -1765,6 +1949,8 @@ class SettingsActivity : Activity() {
                 return
             }
             val cached = Resolution.valueOf(prefs.getString("resolution", Resolution.UHD.name)!!)
+            saved.text = "${cards.size} saved on this TV"
+            saved.visibility = View.VISIBLE
             var index = 0
             fun display() {
                 val card = cards[index]
@@ -1834,7 +2020,6 @@ class SettingsActivity : Activity() {
                 }
                 confirmDialog.open(cancel, 460)
             }
-            status.text = "${cards.size} saved on this TV for Projectivy."
             connect.text = generateLabel()
         }
         var running = false
@@ -1886,7 +2071,7 @@ class SettingsActivity : Activity() {
                     style.isEnabled = true
                     address.isEnabled = true
                     connect.requestFocus()
-                    result.onSuccess { showCached() }.onFailure {
+                    result.onSuccess { showCached(); status.text = "Wallpaper preview updated." }.onFailure {
                         android.util.Log.w("Lobbycard", "$selected refresh failed: ${it.javaClass.simpleName}")
                         status.text = if (it is SourceError) it.message
                         else if (selected == Mode.STANDALONE)
@@ -1948,7 +2133,7 @@ class SettingsActivity : Activity() {
             amount.setOnClickListener {
                 amount.pick(listOf(1, 5, 10, 20, 40, 60, 100).firstOrNull { it > amount.choice } ?: 1)
             }
-            val refreshHelp = "How often to fetch a new title for the rotation. Projectivy controls when wallpapers change."
+            val refreshHelp = "How often to fetch a new title for the rotation. Your launcher controls when wallpapers change."
             row(timer) { refreshHelp }
             timer.changed = { setHint(refreshHelp) }
             row(autoRow) { "How often to generate a fresh batch automatically. Off disables it." }
@@ -1978,7 +2163,7 @@ class SettingsActivity : Activity() {
                     status.text = when {
                         familyChanged && chosenFamily -> "Family ratings on. Apply to generate family-rated wallpapers."
                         familyChanged -> "Family ratings off. Apply to update the preview."
-                        else -> "Apply to update the preview and Projectivy."
+                        else -> "Apply to update the preview and wallpaper."
                     }
                     connect.requestFocus()
                 }
