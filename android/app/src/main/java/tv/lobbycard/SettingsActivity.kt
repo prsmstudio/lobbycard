@@ -26,8 +26,7 @@ import tv.lobbycard.Cinema.muted
 import tv.lobbycard.Cinema.white
 
 // Replace with the public repository URL before publishing.
-private const val PROJECT_URL = "https://github.com/OWNER/lobbycard"
-private const val SUPPORT_URL = "https://example.org/lobbycard/ko-fi"
+private const val PROJECT_URL = "https://github.com/prsmstudio/lobbycard"
 
 private fun Activity.immersive() {
     window.setFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
@@ -111,13 +110,6 @@ class SettingsActivity : Activity() {
             intArrayOf(charcoal, charcoal, orange)))
         if (icon != 0) icons(icon)
         setOnClickListener { action() }
-    }
-    private fun openUrl(url: String) {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-        }.onFailure {
-            Toast.makeText(this, "No browser available to open the link.", Toast.LENGTH_SHORT).show()
-        }
     }
 
     /** Draw remote-key tokens (arrows and OK) as small circular keycaps inline. */
@@ -1426,133 +1418,78 @@ class SettingsActivity : Activity() {
             "Cinematic movie and TV wallpapers for Android TV. Render on your TV or connect to your own Lobbycard server.",
             13, muted).apply { maxLines = 2 }, 42, 12)
 
-        val heart = ImageView(this).apply {
-            setImageResource(R.drawable.heart)
-            imageTintList = android.content.res.ColorStateList.valueOf(orange)
-            contentDescription = null
-        }
-        val supportTitle = label("Support the project /\nRequest a feature", 17, white).apply {
-            setLineSpacing(dp(2).toFloat(), 1f)
-        }
-        val supportHead = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-            addView(heart, LinearLayout.LayoutParams(dp(22), dp(22)).apply { topMargin = dp(2) })
-            addView(supportTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-        }
-        val starHint = label("", 13, muted)
-        val supportLeft = CinemaColumn(this).apply {
-            gravity = Gravity.TOP
-            addView(supportHead, LinearLayout.LayoutParams(-1, -2))
-            addView(starHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        }
-        fun option(name: String, symbol: Int) = label(name, 12).apply {
-            setPadding(dp(6), 0, dp(6), 0)
-            compoundDrawablePadding = dp(4)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(symbol, 0, 0, 0)
-        }
-        val supportOption = option("Support", R.drawable.heart)
-        val githubOption = option("GitHub", R.drawable.star)
-        val actionBox = CinemaColumn(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = roundedBox(boxFill, 20, boxStroke)
-            addView(supportOption, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(githubOption, LinearLayout.LayoutParams(-1, 0, 1f))
+        val githubText = CinemaColumn(this).apply {
+            addView(label("Lobbycard on GitHub", 17, white).apply {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.star, 0, 0, 0)
+                compoundDrawablePadding = dp(8)
+                compoundDrawableTintList = android.content.res.ColorStateList.valueOf(orange)
+            })
+            addView(label("Scan with your phone to view the project.", 13, muted),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
         val qrSide = dp(92)
         val qr = ImageView(this).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            contentDescription = "GitHub QR code"
             background = roundedBox(white, 12)
             clipToOutline = true
+            setImageBitmap(Bitmap.createBitmap(
+                Pairing("about", PROJECT_URL, "", "", 0, 0).qrPixels(qrSide, charcoal, white),
+                qrSide, qrSide, Bitmap.Config.ARGB_8888))
         }
-        val supportRight = LinearLayout(this).apply {
+        val github = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(actionBox, LinearLayout.LayoutParams(dp(100), qrSide))
-            addView(qr, LinearLayout.LayoutParams(qrSide, qrSide).apply { leftMargin = dp(10) })
-        }
-        val support = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isFocusable = true
+            background = roundedBox(boxFill, 14, boxStroke)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            addView(supportLeft, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(supportRight, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+            addView(githubText, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(qr, LinearLayout.LayoutParams(qrSide, qrSide).apply { leftMargin = dp(12) })
         }
-        var github = false
-        fun drawSelection() {
-            val focused = support.isFocused
-            support.background = roundedBox(if (focused) orange else Color.TRANSPARENT, 10)
-            heart.imageTintList = android.content.res.ColorStateList.valueOf(if (focused) charcoal else orange)
-            supportTitle.setTextColor(if (focused) charcoal else white)
-            starHint.setTextColor(if (focused) charcoal else muted)
-            val next = if (github) "Support on Ko-fi" else "Star on GitHub"
-            starHint.text = navHint("OK  $next")
-            support.contentDescription = "${if (github) "GitHub" else "Support"} QR code. OK: $next"
-            for (item in listOf(supportOption, githubOption)) {
-                val selected = (item === githubOption) == github
-                item.background = if (selected) roundedBox(orange, 16) else null
-                item.setTextColor(if (selected) charcoal else white)
-                item.compoundDrawableTintList = item.textColors
-            }
-        }
-        fun code(url: String) = Bitmap.createBitmap(
-            Pairing("about", url, "", "", 0, 0).qrPixels(qrSide, charcoal, white),
-            qrSide, qrSide, Bitmap.Config.ARGB_8888)
-        val supportCode = code(SUPPORT_URL)
-        val githubCode = code(PROJECT_URL)
-        qr.setImageBitmap(supportCode)
-        support.setOnFocusChangeListener { _, _ -> drawSelection() }
-        support.setOnClickListener {
-            github = !github
-            qr.setImageBitmap(if (github) githubCode else supportCode)
-            drawSelection()
-        }
-        drawSelection()
-        panel.addView(support, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        panel.addView(github, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         val updates = linkRow("Check for updates") { toast("Update checks are coming soon.") }
         panel.put(updates, 46, 16)
-        val report = linkRow("Report a bug / Share logs") { openUrl("$PROJECT_URL/issues") }
-        panel.put(report, 46, 4)
         val credits = navigation().apply {
             text = "Credits & licenses"
             icons(R.drawable.info, R.drawable.arrow_right)
             setOnClickListener { aboutCreditsMenu() }
         }
         panel.put(credits, 48, 4)
-        val discord = linkRow("Join our Discord", R.drawable.discord) {
-            toast("Community link coming soon.")
-        }
-        panel.put(discord, 46, 4)
 
         val done = button("Done")
         dialog.pin(done, 48, 10)
         done.setOnClickListener { dialog.dismiss() }
-        dialog.open(support, 560,
+        dialog.open(updates, 560,
             (resources.displayMetrics.heightPixels * 0.86).toInt())
     }
 
     private fun aboutCreditsMenu() {
         val dialog = Menu("Credits & licenses")
         val panel = dialog.panel
-        fun credit(text: String, height: Int) {
-            panel.put(label(text, 13, muted).apply { maxLines = 3 }, height, 4)
+        fun group(title: String, vararg lines: String) {
+            val card = CinemaColumn(this).apply {
+                background = roundedBox(Color.rgb(30, 29, 37), 14, Color.rgb(60, 57, 68))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(label(title, 15, orange))
+                for (line in lines) {
+                    addView(label(line, 13, muted),
+                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+                }
+            }
+            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
-        panel.put(section("Credits"), 26, 4)
-        credit("Built on Sofadrop v1.2.4 by rfmarcos (Apache License 2.0).", 34)
-        credit("Projectivy wallpaper provider API based on spocky’s template.", 24)
-        credit("Inter and Playfair Display fonts under the SIL Open Font License.", 34)
-        credit("Service marks and icons from Simple Icons (CC0 1.0) and their respective owners.", 34)
-        credit("This product uses the TMDB API but is not endorsed or certified by TMDB.", 34)
-        panel.put(section("License"), 26, 12)
-        panel.put(label("Lobbycard is free software licensed under the Apache License 2.0.",
-            13, muted).apply { maxLines = 3 }, 46, 4)
+        group("Code credits",
+            "Built on Sofadrop v1.2.4 by rfmarcos (Apache License 2.0).",
+            "Projectivy wallpaper provider template by spocky.")
+        group("Fonts & icons",
+            "Inter and Playfair Display · SIL Open Font License",
+            "Simple Icons · CC0 1.0. Trademarks belong to their respective owners.")
+        group("Movie & TV data",
+            "This product uses the TMDB API but is not endorsed or certified by TMDB.")
+        group("Lobbycard license", "Apache License 2.0")
         val done = button("Done")
         dialog.pin(done, 48, 10)
         done.setOnClickListener { dialog.goBack() }
-        dialog.open(done, 460, (resources.displayMetrics.heightPixels * 0.84).toInt())
+        dialog.open(done, 560, (resources.displayMetrics.heightPixels * 0.86).toInt())
     }
 
     private fun providerAccess(provider: String, saved: Boolean, done: (String) -> Unit,

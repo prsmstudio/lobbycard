@@ -23,6 +23,7 @@ google-services.json
 
 # Local agent/tooling files and reference snapshots
 .opencode/
+graphify-out/
 opencode.jsonc
 AGENTS.md
 reference/
