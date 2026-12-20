@@ -27,6 +27,7 @@ import tv.lobbycard.Cinema.white
 
 // Replace with the public repository URL before publishing.
 private const val PROJECT_URL = "https://github.com/OWNER/lobbycard"
+private const val SUPPORT_URL = "https://example.org/lobbycard/ko-fi"
 
 private fun Activity.immersive() {
     window.setFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
@@ -1366,8 +1367,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun aboutMenu(focusCredits: Boolean = false) {
-        val prefs = Wallpapers.prefs(this)
+    private fun aboutMenu() {
         val dialog = Menu("About")
         val panel = dialog.panel
         val boxFill = Color.rgb(30, 29, 37)
@@ -1440,106 +1440,102 @@ class SettingsActivity : Activity() {
             addView(heart, LinearLayout.LayoutParams(dp(22), dp(22)).apply { topMargin = dp(2) })
             addView(supportTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
         }
-        val starHint = label("", 13, muted).apply { text = navHint("OK Star on GitHub") }
+        val starHint = label("", 13, muted)
         val supportLeft = CinemaColumn(this).apply {
             gravity = Gravity.TOP
             addView(supportHead, LinearLayout.LayoutParams(-1, -2))
             addView(starHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        val supportBtn = button("Support").apply {
-            textSize = 13f
-            icons(R.drawable.heart)
-            compoundDrawablePadding = dp(6)
-            setPadding(0, 0, 0, 0)
-            setOnClickListener { openUrl(PROJECT_URL) }
+        fun option(name: String, symbol: Int) = label(name, 12).apply {
+            setPadding(dp(6), 0, dp(6), 0)
+            compoundDrawablePadding = dp(4)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(symbol, 0, 0, 0)
         }
-        val githubBtn = button("GitHub").apply {
-            textSize = 13f
-            icons(R.drawable.star)
-            compoundDrawablePadding = dp(6)
-            setPadding(0, 0, 0, 0)
-            setOnClickListener { openUrl(PROJECT_URL) }
-        }
+        val supportOption = option("Support", R.drawable.heart)
+        val githubOption = option("GitHub", R.drawable.star)
         val actionBox = CinemaColumn(this).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = roundedBox(boxFill, 14, boxStroke)
-            addView(supportBtn, LinearLayout.LayoutParams(-1, dp(36)))
-            addView(githubBtn, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = roundedBox(boxFill, 20, boxStroke)
+            addView(supportOption, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(githubOption, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        val qrSide = dp(104)
+        val qrSide = dp(92)
         val qr = ImageView(this).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             background = roundedBox(white, 12)
             clipToOutline = true
         }
-        Wallpapers.worker.execute {
-            val bitmap = runCatching {
-                Bitmap.createBitmap(
-                    Pairing("about", PROJECT_URL, "", "", 0, 0)
-                        .qrPixels(qrSide, charcoal, white),
-                    qrSide, qrSide, Bitmap.Config.ARGB_8888)
-            }.onFailure {
-                android.util.Log.w("Lobbycard", "QR code failed: ${it.javaClass.simpleName}")
-            }.getOrNull()
-            runOnUiThread {
-                if (bitmap != null && !isDestroyed && dialog.isShowing) qr.setImageBitmap(bitmap)
-            }
-        }
         val supportRight = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(actionBox, LinearLayout.LayoutParams(dp(106), dp(104)))
+            addView(actionBox, LinearLayout.LayoutParams(dp(100), qrSide))
             addView(qr, LinearLayout.LayoutParams(qrSide, qrSide).apply { leftMargin = dp(10) })
         }
         val support = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             addView(supportLeft, LinearLayout.LayoutParams(0, -2, 1f))
             addView(supportRight, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
         }
+        var github = false
+        fun drawSelection() {
+            val focused = support.isFocused
+            support.background = roundedBox(if (focused) orange else Color.TRANSPARENT, 10)
+            heart.imageTintList = android.content.res.ColorStateList.valueOf(if (focused) charcoal else orange)
+            supportTitle.setTextColor(if (focused) charcoal else white)
+            starHint.setTextColor(if (focused) charcoal else muted)
+            val next = if (github) "Support on Ko-fi" else "Star on GitHub"
+            starHint.text = navHint("OK  $next")
+            support.contentDescription = "${if (github) "GitHub" else "Support"} QR code. OK: $next"
+            for (item in listOf(supportOption, githubOption)) {
+                val selected = (item === githubOption) == github
+                item.background = if (selected) roundedBox(orange, 16) else null
+                item.setTextColor(if (selected) charcoal else white)
+                item.compoundDrawableTintList = item.textColors
+            }
+        }
+        fun code(url: String) = Bitmap.createBitmap(
+            Pairing("about", url, "", "", 0, 0).qrPixels(qrSide, charcoal, white),
+            qrSide, qrSide, Bitmap.Config.ARGB_8888)
+        val supportCode = code(SUPPORT_URL)
+        val githubCode = code(PROJECT_URL)
+        qr.setImageBitmap(supportCode)
+        support.setOnFocusChangeListener { _, _ -> drawSelection() }
+        support.setOnClickListener {
+            github = !github
+            qr.setImageBitmap(if (github) githubCode else supportCode)
+            drawSelection()
+        }
+        drawSelection()
         panel.addView(support, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         val updates = linkRow("Check for updates") { toast("Update checks are coming soon.") }
         panel.put(updates, 46, 16)
         val report = linkRow("Report a bug / Share logs") { openUrl("$PROJECT_URL/issues") }
         panel.put(report, 46, 4)
-        val crashRow = ToggleRow(this, "Send crash and device reports",
-            prefs.getBoolean("sendCrashReports", false)).apply {
-            changed = { on -> prefs.edit().putBoolean("sendCrashReports", on).apply() }
-        }
-        panel.put(crashRow, 46, 4)
-        lateinit var credits: Button
-        credits = navigation().apply {
+        val credits = navigation().apply {
             text = "Credits & licenses"
             icons(R.drawable.info, R.drawable.arrow_right)
-            setOnClickListener {
-                dialog.onBack = null
-                dialog.dismiss()
-                aboutCreditsMenu { aboutMenu(focusCredits = true) }
-            }
+            setOnClickListener { aboutCreditsMenu() }
         }
         panel.put(credits, 48, 4)
-        val discord = linkRow("Join our Discord", R.drawable.chat) {
+        val discord = linkRow("Join our Discord", R.drawable.discord) {
             toast("Community link coming soon.")
         }
         panel.put(discord, 46, 4)
-        val statsRow = ToggleRow(this, "Stats for nerds",
-            prefs.getBoolean("statsForNerds", false)).apply {
-            changed = { on -> prefs.edit().putBoolean("statsForNerds", on).apply() }
-        }
-        panel.put(statsRow, 46, 4)
 
         val done = button("Done")
         dialog.pin(done, 48, 10)
         done.setOnClickListener { dialog.dismiss() }
-        dialog.open(if (focusCredits) credits else updates, 560,
+        dialog.open(support, 560,
             (resources.displayMetrics.heightPixels * 0.86).toInt())
     }
 
-    private fun aboutCreditsMenu(back: () -> Unit) {
+    private fun aboutCreditsMenu() {
         val dialog = Menu("Credits & licenses")
-        dialog.onBack = back
         val panel = dialog.panel
         fun credit(text: String, height: Int) {
             panel.put(label(text, 13, muted).apply { maxLines = 3 }, height, 4)

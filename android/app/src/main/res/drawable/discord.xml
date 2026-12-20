@@ -1,0 +1,8 @@
+<!-- Discord mark, simplified from Simple Icons (CC0). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M20.32,4.37Q18,3.25 15.36,2.89L14.75,4.14Q12,3.72 9.26,4.14L8.64,2.89Q6,3.25 3.68,4.37C0.53,9.05 -0.32,13.58 0.1,18.1Q3,20.3 6.2,21.14L7.4,19.1Q6.4,18.72 5.5,18.17L5.96,17.8Q12,20.5 18.04,17.8L18.5,18.17Q17.6,18.72 16.6,19.1L17.8,21.14Q21,20.3 23.9,18.1C24.4,12.92 23.06,8.42 20.32,4.37Z
+        M8.02,15.33a2.16,2.42 0,1 1,0 -4.84a2.16,2.42 0,1 1,0 4.84Z
+        M16,15.33a2.16,2.42 0,1 1,0 -4.84a2.16,2.42 0,1 1,0 4.84Z"/>
+</vector>
