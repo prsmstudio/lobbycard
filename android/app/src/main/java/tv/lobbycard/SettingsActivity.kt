@@ -25,6 +25,9 @@ import tv.lobbycard.Cinema.charcoal
 import tv.lobbycard.Cinema.muted
 import tv.lobbycard.Cinema.white
 
+// Replace with the public repository URL before publishing.
+private const val PROJECT_URL = "https://github.com/OWNER/lobbycard"
+
 private fun Activity.immersive() {
     window.setFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
         android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
@@ -1338,6 +1341,46 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun aboutMenu() {
+        val dialog = Menu("About Lobbycard")
+        val panel = dialog.panel
+        panel.put(ImageView(this).apply {
+            setImageResource(R.drawable.lobby_logo)
+            scaleType = ImageView.ScaleType.FIT_START
+            contentDescription = "Lobbycard"
+        }, 38, 4)
+        panel.put(label("Version ${BuildConfig.VERSION_NAME}", 12, muted), 24, 4)
+        panel.put(label(
+            "Wallpaper system for Android TV and Projectivy Launcher. Generate COLOR and DARK movie wallpapers on your TV, or connect to your own Lobbycard server.",
+            14, white).apply { maxLines = 3 }, 66, 10)
+        panel.put(section("Credits"), 24, 8)
+        fun credit(text: String, height: Int) {
+            panel.put(label(text, 13, muted).apply { maxLines = 3 }, height, 4)
+        }
+        credit("Built on Sofadrop v1.2.4 by rfmarcos (Apache License 2.0).", 34)
+        credit("Projectivy wallpaper provider API based on spocky’s template.", 24)
+        credit("Inter and Playfair Display fonts under the SIL Open Font License.", 34)
+        credit("Service marks and icons from Simple Icons (CC0 1.0) and their respective owners.", 34)
+        credit("This product uses the TMDB API but is not endorsed or certified by TMDB.", 34)
+        panel.put(section("License"), 24, 10)
+        panel.put(label("Lobbycard is free software licensed under the Apache License 2.0.",
+            13, muted).apply { maxLines = 2 }, 34, 4)
+        val link = button("GitHub repository")
+        val done = button("Done")
+        dialog.pin(link, 46, 6)
+        dialog.pin(done, 48, 6)
+        link.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PROJECT_URL)))
+            }.onFailure {
+                Toast.makeText(this, "No browser available to open the project link.",
+                    Toast.LENGTH_SHORT).show()
+            }
+        }
+        done.setOnClickListener { dialog.dismiss() }
+        dialog.open(done, 460, (resources.displayMetrics.heightPixels * 0.84).toInt())
+    }
+
     private fun providerAccess(provider: String, saved: Boolean, done: (String) -> Unit,
                                onBack: (() -> Unit)? = null) {
         val dialog = Menu("$provider access")
@@ -1596,7 +1639,13 @@ class SettingsActivity : Activity() {
         val connect = button("Connect & preview")
         left.put(connect, 46, 12)
         val status = label("Enter your Lobbycard server’s LAN address.", 13, muted)
-        left.put(status, 66, 6)
+        left.put(status, 50, 6)
+        val about = navigation().apply {
+            text = "About Lobbycard"
+            icons(R.drawable.info, R.drawable.arrow_right)
+        }
+        left.put(about, 38, 6)
+        about.setOnClickListener { aboutMenu() }
 
         val heading = label("Wallpaper preview", 19).apply {
             maxLines = 1
