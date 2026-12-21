@@ -21,6 +21,10 @@ class ServerTests(unittest.TestCase):
         for mod, attr, value in (
             (gallery, "THEMES", self.themes),
             (gallery, "EXCLUDE_FILE", str(root / "excluded.json")),
+            (gallery, "JOB_FILE", str(root / "tv_job.json")),
+            (gallery, "LAST_RUN_FILE", str(root / "last_run.json")),
+            (engine, "DIR_COLOR", self.themes["COLOR"]),
+            (engine, "DIR_DARK", self.themes["DARK"]),
             (engine, "MEMORY_FILE", str(root / "memory.json")),
             (engine, "DATA_DIR", str(root)),
             (engine, "JELLYFIN_LINKS", {}),
@@ -29,6 +33,126 @@ class ServerTests(unittest.TestCase):
             override.start()
             self.addCleanup(override.stop)
         self.client = app.app.test_client()
+
+    def test_server_source_list_and_generation_selection(self):
+        configured = [("tmdb_trending", "TMDB trending", engine.get_tmdb_trending, True)]
+        with patch.object(gallery, "generation_sources", return_value=configured):
+            sources = self.client.get("/api/sources")
+            self.assertEqual(sources.status_code, 200)
+            self.assertEqual(sources.get_json(), [
+                {"id": "all", "label": "All enabled"},
+                {"id": "tmdb_trending", "label": "TMDB trending"},
+            ])
+            with patch.object(gallery, "start_generation", return_value=True) as start:
+                response = self.client.post("/api/generate", json={"source": "tmdb_trending"})
+            self.assertEqual(response.status_code, 202)
+            start.assert_called_once_with(False, "tmdb_trending")
+            self.assertEqual(self.client.post("/api/generate", json={"source": "unknown"}).status_code, 400)
+
+    def test_job_progress_replay_and_cancel(self):
+        self.assertEqual(self.client.post("/api/generate").status_code, 404)
+        self.assertIn(b"Regenerate last batch", self.client.get("/").data)
+        with patch.object(gallery.threading, "Thread") as thread:
+            body = dict(titles=["movie/1", "tv/3"], theme="DARK", label="TMDB Popular")
+            job_id = self.client.post("/api/render", json=body).get_json()["id"]
+            def render(**kwargs):
+                kwargs["published"](dict(tmdb_id=1, is_movie=True))
+                job = self.client.get("/api/status").get_json()["job"]
+                self.assertEqual((job["ready"], job["state"]), (["movie/1"], "running"))
+                self.assertEqual(self.client.post("/api/cancel?id=wrong").status_code, 409)
+                self.assertEqual(self.client.post("/api/cancel?id=" + job_id).status_code, 202)
+                self.assertTrue(kwargs["cancelled"]())
+            with patch.object(gallery, "run_generation", side_effect=render):
+                gallery._run_generation(*thread.call_args.kwargs["args"])
+            self.assertEqual(gallery.last_job()["state"], "cancelled")
+            with patch.object(gallery, "start_generation", return_value="new") as start:
+                self.assertEqual(self.client.post("/api/generate").status_code, 202)
+                start.assert_called_once_with(False, titles=[(1, True), (3, False)], theme="DARK", label="TMDB Popular")
+        gallery._cancel.clear()
+
+    def test_rolling_cleanup_only_after_success(self):
+        memory = {}
+        for n in (1, 2):
+            memory[str(n)] = dict(tmdb_id=n, is_movie=True, image_path=f"{n}.jpg",
+                                  seen={"TV selection": "old"}, title=str(n))
+            Path(engine.DIR_COLOR, f"{n}.jpg").write_bytes(b"jpeg")
+        engine.save_memory(memory)
+        details = dict(title="New", backdrop_path="/test", release_date="", runtime=90,
+                       genre="", year="2026", tmdb_rating=7, tagline="", overview="")
+        def render(**kwargs):
+            self.assertTrue(Path(engine.DIR_COLOR, "1.jpg").exists())
+            Path(engine.DIR_COLOR, "3.jpg").write_bytes(b"new")
+            return {"color": "3.jpg"}
+        with patch.object(engine, "get_tmdb_details", return_value=details), \
+             patch.object(engine, "get_imdb_id", return_value="3"), \
+             patch.object(engine, "get_movie_certification", return_value="PG"), \
+             patch.object(engine, "get_mdblist_ratings", return_value={}), \
+             patch.object(engine, "process_item", return_value={}) as process:
+            engine.run_generation(titles=[(3, True)], theme="COLOR")
+            self.assertEqual(set(engine.load_memory()), {"1", "2"})
+            process.side_effect = render
+            engine.run_generation(titles=[(3, True)], theme="COLOR")
+        self.assertEqual(set(engine.load_memory()), {"3"})
+        self.assertEqual(list(Path(engine.DIR_COLOR).glob("*.jpg")), [Path(engine.DIR_COLOR, "3.jpg")])
+
+    def test_tv_selection_is_explicit_and_typed(self):
+        with patch.object(gallery, "start_generation", return_value=True) as start:
+            for invalid in [[], ["tv/0"], ["movie/1"] * 101, ["movie/1", "bad"], [42]]:
+                self.assertEqual(self.client.post("/api/render", json={"titles": invalid}).status_code, 400)
+            start.assert_not_called()
+            body = {"titles": ["movie/42", "tv/42", "movie/42"], "family": True, "theme": "COLOR"}
+            self.assertEqual(self.client.post("/api/render", json={**body, "theme": "other"}).status_code, 400)
+            self.assertEqual(self.client.post("/api/render", json=body).status_code, 202)
+            start.assert_called_once_with(True, titles=[(42, True), (42, False)], theme="COLOR", label="TV selection")
+            start.return_value = False
+            self.assertEqual(self.client.post("/api/render", json=body).status_code, 409)
+        engine.save_memory({"film": dict(title="Film", image_path="film.jpg", tmdb_id=42, is_movie=True)})
+        Path(self.themes["COLOR"], "film.jpg").write_bytes(b"color")
+        endpoint = "/api/wallpaper/status"
+        self.assertEqual(self.client.post(endpoint, json={"titles": []}).status_code, 400)
+        self.assertEqual(self.client.post(endpoint, json={"titles": ["tv/42"]}).status_code, 404)
+        self.assertEqual(self.client.post(endpoint, json={"titles": ["movie/42"]}).get_json()["path"], "movie/42")
+
+    def test_batch_returns_both_selected_titles_only_in_requested_theme(self):
+        memory = {}
+        for n in (1, 2, 3):
+            memory[str(n)] = dict(title=str(n), image_path=f"{n}.jpg", tmdb_id=n, is_movie=True)
+            Path(self.themes["COLOR"], f"{n}.jpg").write_bytes(b"color")
+        engine.save_memory(memory)
+        endpoint = "/api/wallpaper/status?batch=1&theme="
+        body = {"titles": ["movie/1", "movie/2"]}
+        cards = self.client.post(endpoint + "COLOR", json=body).get_json()["cards"]
+        self.assertCountEqual([card["path"] for card in cards], body["titles"])
+        self.assertEqual(self.client.post(endpoint + "DARK", json=body).status_code, 404)
+
+    def test_tv_render_skips_server_feeds_and_keeps_gallery(self):
+        engine.save_memory({"old": dict(title="Old", tmdb_id=1, is_movie=True)})
+        with patch.object(engine, "generation_sources") as feeds, \
+                patch.object(engine, "get_tmdb_details", return_value={"title": "Test", "backdrop_path": ""}) as details:
+            engine.run_generation(titles=[(42, False)])
+            feeds.assert_not_called()
+            details.assert_called_once_with(42, False)
+        self.assertIn("old", engine.load_memory())
+
+    def test_wallpaper_status_filters_by_selected_server_source(self):
+        engine.save_memory({
+            "trending": dict(title="Trending Film", image_path="Trending Film.jpg", is_movie=True,
+                             seen={"TMDB trending": "2026-12-20 12:00"}),
+            "jellyfin": dict(title="Library Film", image_path="Library Film.jpg", is_movie=True,
+                             seen={"Jellyfin": "2026-12-20 12:00"}),
+        })
+        Path(self.themes["COLOR"], "Trending Film.jpg").write_bytes(b"color")
+        Path(self.themes["COLOR"], "Library Film.jpg").write_bytes(b"color")
+        configured = [
+            ("tmdb_trending", "TMDB trending", engine.get_tmdb_trending, True),
+            ("jellyfin", "Jellyfin", engine.get_jellyfin_library, True),
+        ]
+        with patch.object(gallery, "generation_sources", return_value=configured):
+            response = self.client.get("/api/wallpaper/status?theme=COLOR&source=tmdb_trending")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_json()["title"], "Trending Film")
+            self.assertEqual(
+                self.client.get("/api/wallpaper/status?source=not-enabled").status_code, 400)
 
     @patch("requests.get")
     def test_watchlist_without_history(self, get):

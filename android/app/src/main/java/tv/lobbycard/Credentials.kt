@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal class Credentials(val tmdb: String, val ratings: String,
     val trakt: Account? = null, val simkl: Account? = null, val jellyfin: Account? = null,
-    val letterboxd: Account? = null, val plex: Account? = null) {
+    val letterboxd: Account? = null, val plex: Account? = null, val wetrakr: Account? = null) {
     init { require(tmdb.isNotBlank()) }
 
     fun account(source: Source): Account? = when (source.provider) {
@@ -25,17 +25,19 @@ internal class Credentials(val tmdb: String, val ratings: String,
         "MDBList" -> ratings.takeIf { it.isNotBlank() }?.let { Account(it, "") }
         "Letterboxd" -> letterboxd
         "Plex" -> plex
+        "WeTrakr" -> wetrakr
         else -> null
     }
 
     fun replace(source: Source, value: Account?): Credentials? = when (source.provider) {
-        "TMDB" -> value?.let { Credentials(it.client, it.access, trakt, simkl, jellyfin, letterboxd, plex) }
-        "Trakt" -> Credentials(tmdb, ratings, value, simkl, jellyfin, letterboxd, plex)
-        "Simkl" -> Credentials(tmdb, ratings, trakt, value, jellyfin, letterboxd, plex)
-        "Jellyfin" -> Credentials(tmdb, ratings, trakt, simkl, value, letterboxd, plex)
-        "MDBList" -> Credentials(tmdb, value?.client.orEmpty(), trakt, simkl, jellyfin, letterboxd, plex)
-        "Letterboxd" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, value, plex)
-        "Plex" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, letterboxd, value)
+        "TMDB" -> value?.let { Credentials(it.client, it.access, trakt, simkl, jellyfin, letterboxd, plex, wetrakr) }
+        "Trakt" -> Credentials(tmdb, ratings, value, simkl, jellyfin, letterboxd, plex, wetrakr)
+        "Simkl" -> Credentials(tmdb, ratings, trakt, value, jellyfin, letterboxd, plex, wetrakr)
+        "Jellyfin" -> Credentials(tmdb, ratings, trakt, simkl, value, letterboxd, plex, wetrakr)
+        "MDBList" -> Credentials(tmdb, value?.client.orEmpty(), trakt, simkl, jellyfin, letterboxd, plex, wetrakr)
+        "Letterboxd" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, value, plex, wetrakr)
+        "Plex" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, letterboxd, value, wetrakr)
+        "WeTrakr" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, letterboxd, plex, value)
         else -> null
     }
 }
@@ -71,6 +73,9 @@ internal object Vault {
             .put("plex", credentials.plex?.client).put("plexToken", credentials.plex?.access)
             .put("plexUser", credentials.plex?.userId).put("plexDevice", credentials.plex?.device)
             .put("plexName", credentials.plex?.issuer)
+            .put("wetrakr", credentials.wetrakr?.client).put("wetrakrToken", credentials.wetrakr?.access)
+            .put("wetrakrRefresh", credentials.wetrakr?.refresh)
+            .put("wetrakrExpires", credentials.wetrakr?.expires)
             .toString().encodeToByteArray()
         val encrypted = try { cipher.doFinal(bytes) } finally { bytes.fill(0) }
         val out = file(c)
@@ -102,7 +107,10 @@ internal object Vault {
                     obj.getString("user"), obj.getString("device")) else null,
                 obj.optString("letterboxd").takeIf { it.isNotBlank() }?.let { Account(it, "") },
                 if (obj.has("plexToken")) Account(obj.optString("plex"), obj.optString("plexToken"),
-                    obj.optString("plexUser"), obj.optString("plexDevice"), issuer = obj.optString("plexName")) else null)
+                    obj.optString("plexUser"), obj.optString("plexDevice"), issuer = obj.optString("plexName")) else null,
+                if (obj.has("wetrakrToken")) Account(obj.optString("wetrakr"), obj.optString("wetrakrToken"),
+                    refresh = obj.optString("wetrakrRefresh"), expires = obj.optLong("wetrakrExpires"),
+                    issuer = "wetrakr") else null)
         } finally { bytes.fill(0) }
     }
 

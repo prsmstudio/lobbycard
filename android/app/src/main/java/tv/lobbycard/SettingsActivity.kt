@@ -58,15 +58,19 @@ class SettingsActivity : Activity() {
     private val inter by lazy { resources.getFont(R.font.inter_medium) }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
-    /** Orange-on-grey QR frame: rounded grey tile, no white card. */
+    /** Unified QR code: orange modules on a dark rounded tile, no white card. */
     private fun qrImage(side: Int): ImageView = ImageView(this).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(Pairing.qrLight)
+            setColor(Pairing.qrTile)
             cornerRadius = dp(12).toFloat()
         }
         clipToOutline = true
     }.also { it.layoutParams = LinearLayout.LayoutParams(side, side) }
+
+    private fun qrBitmap(url: String, side: Int): Bitmap = Bitmap.createBitmap(
+        Pairing("qr", url, "", "", 0, 0).qrPixels(side, Pairing.qrDark, Pairing.qrTile),
+        side, side, Bitmap.Config.ARGB_8888)
     private fun LinearLayout.put(view: View, height: Int, gap: Int = 0) {
         addView(view, LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(gap) })
     }
@@ -99,6 +103,31 @@ class SettingsActivity : Activity() {
             cornerRadius = dp(radius).toFloat()
             if (strokeColor != null) setStroke(dp(1), strokeColor)
         }
+    /** Keep a row's visual gap inside its fixed row pitch so list boxes clip between rows. */
+    private fun Button.insetRow(insetDp: Int = 3) {
+        val px = dp(insetDp)
+        background = android.graphics.drawable.InsetDrawable(background, 0, px, 0, px)
+    }
+    private fun maxMenuHeight() = (resources.displayMetrics.heightPixels * 0.92f).toInt()
+    /** How many whole rows fit in a bounded list box below fixed menu content. */
+    private fun menuRowCapacity(nonScrollDp: Int, pitchDp: Int = 54): Int {
+        val maxDp = maxMenuHeight().toFloat() / resources.displayMetrics.density
+        return ((maxDp - nonScrollDp - 12f) / pitchDp).toInt().coerceAtLeast(1)
+    }
+    private fun menuBoxHeight(rows: Int, capacity: Int, pitchDp: Int = 54) =
+        rows.coerceAtLeast(1).coerceAtMost(capacity) * pitchDp + 4
+    private fun listsHeader() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(View(this@SettingsActivity).apply { setBackgroundColor(orange) },
+            LinearLayout.LayoutParams(dp(3), dp(12)))
+        addView(label("LISTS", 11, orange).apply {
+            letterSpacing = 0.16f
+            setPadding(dp(8), 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, -1))
+        addView(View(this@SettingsActivity).apply { setBackgroundColor(Cinema.edge) },
+            LinearLayout.LayoutParams(0, dp(1), 1f).apply { leftMargin = dp(10) })
+    }
     private fun linkRow(value: String, icon: Int = 0, action: () -> Unit) = button(value).apply {
         Cinema.button(this, true)
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -148,6 +177,19 @@ class SettingsActivity : Activity() {
         "MDBList" -> R.drawable.service_mdblist
         "Letterboxd" -> R.drawable.service_letterboxd
         "Plex" -> R.drawable.service_plex
+        "WeTrakr" -> R.drawable.service_wetrakr
+        else -> R.drawable.wallpaper
+    }
+
+    private fun providerColorIcon(provider: String) = when (provider) {
+        "TMDB" -> R.drawable.service_tmdb_color
+        "Trakt" -> R.drawable.service_trakt_color
+        "Simkl" -> R.drawable.service_simkl_color
+        "Jellyfin" -> R.drawable.service_jellyfin_color
+        "MDBList" -> R.drawable.service_mdblist_color
+        "Letterboxd" -> R.drawable.service_letterboxd_color
+        "Plex" -> R.drawable.service_plex_color
+        "WeTrakr" -> R.drawable.service_wetrakr_color
         else -> R.drawable.wallpaper
     }
 
@@ -180,6 +222,13 @@ class SettingsActivity : Activity() {
             isFillViewport = true
             clipChildren = true
             clipToPadding = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setWillNotDraw(false)
+        }
+        /** Pinned body above the scrolling list (for example Account + LISTS header). */
+        val top = CinemaColumn(this@SettingsActivity).apply {
+            visibility = View.GONE
         }
         /** Scrollable body; callers add options here with [put]. */
         val panel = CinemaColumn(this@SettingsActivity).apply {
@@ -190,6 +239,7 @@ class SettingsActivity : Activity() {
         val footer = CinemaColumn(this@SettingsActivity).apply {
             visibility = View.GONE
         }
+        private var boxHeightDp = 0
         init {
             requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
             window?.apply {
@@ -200,6 +250,7 @@ class SettingsActivity : Activity() {
                     addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             }
             scroll.addView(panel, FrameLayout.LayoutParams(-1, -2))
+            card.addView(top, LinearLayout.LayoutParams(-1, -2))
             card.addView(scroll, LinearLayout.LayoutParams(-1, -2))
             card.addView(footer, LinearLayout.LayoutParams(-1, -2))
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -216,6 +267,21 @@ class SettingsActivity : Activity() {
         fun pin(view: View, height: Int, gap: Int = 0) {
             footer.visibility = View.VISIBLE
             footer.addView(view, LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(gap) })
+        }
+        /** Pin a view above the scrolling body so it never scrolls out of view. */
+        fun pinTop(view: View, height: Int, gap: Int = 0) {
+            top.visibility = View.VISIBLE
+            top.addView(view, LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(gap) })
+        }
+        /** Bound and frame the scroll area as a list box sized to whole rows. */
+        fun boxScroll(heightDp: Int) {
+            boxHeightDp = heightDp
+            scroll.isFillViewport = false
+            scroll.clipToOutline = true
+            scroll.background = roundedBox(Pairing.qrTile, 12, Cinema.edge)
+            scroll.setPadding(dp(3), dp(2), dp(3), dp(2))
+            scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(heightDp))
+            scroll.requestLayout()
         }
         fun goBack() {
             val action = onBack
@@ -235,19 +301,20 @@ class SettingsActivity : Activity() {
         fun open(initial: View?, width: Int = 380, height: Int = -2) {
             val metrics = resources.displayMetrics
             val widthPx = minOf(dp(width), metrics.widthPixels - dp(32))
-            val maxHeight = (metrics.heightPixels * 0.88f).toInt()
+            val maxHeight = maxMenuHeight()
             setContentView(card)
             val fixed = when {
                 height > 0 -> height.coerceAtMost(maxHeight)
                 else -> {
-                    scroll.layoutParams = LinearLayout.LayoutParams(-1, -2)
+                    if (boxHeightDp == 0) scroll.layoutParams = LinearLayout.LayoutParams(-1, -2)
                     card.measure(
                         View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST))
                     if (card.measuredHeight >= maxHeight) maxHeight else 0
                 }
             }
-            if (fixed > 0) scroll.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+            if (fixed > 0 && boxHeightDp == 0)
+                scroll.layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
             show()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val callback = android.window.OnBackInvokedCallback {
@@ -297,14 +364,14 @@ class SettingsActivity : Activity() {
 
     private fun accountState(provider: String, saved: Boolean) = if (!saved) when (provider) {
         "TMDB" -> "Set up"
-        "Trakt", "Simkl" -> "Connect"
+        "Trakt", "Simkl", "WeTrakr" -> "Connect"
         "Jellyfin", "Plex" -> "Sign in"
         "MDBList" -> "Set key"
         "Letterboxd" -> "Set username"
         else -> "Set up"
     } else when (provider) {
         "TMDB" -> "Saved"
-        "Trakt", "Simkl", "Plex" -> "Connected"
+        "Trakt", "Simkl", "Plex", "WeTrakr" -> "Connected"
         "Jellyfin" -> "Signed in"
         "MDBList" -> "Saved"
         "Letterboxd" -> "Username saved"
@@ -333,6 +400,7 @@ class SettingsActivity : Activity() {
         when (provider) {
             "Trakt", "Simkl" -> trackingAccount(provider, saved, done, onBack)
             "Plex" -> plexAccount(saved, done, onBack)
+            "WeTrakr" -> wetrakrAccount(saved, done, onBack)
             else -> providerAccess(provider, saved, done, onBack)
         }
     }
@@ -344,7 +412,8 @@ class SettingsActivity : Activity() {
         val panel = dialog.panel
         var initial: View? = null
         val preferred = focusProvider ?: current.provider
-        for (provider in providerNames) {
+        val providers = providerNames
+        for (provider in providers) {
             val options = sourcesFor(provider)
             val summary = if (provider == current.provider) sourceLabel(current) else options.first().label
             val row = navigation().apply {
@@ -363,6 +432,7 @@ class SettingsActivity : Activity() {
                 })
             }
         }
+        dialog.boxScroll(menuBoxHeight(providers.size, menuRowCapacity(122)))
         dialog.pin(label("", 12, muted).apply { text = navHint("OK  Open service lists") }, 30, 12)
         dialog.open(initial)
     }
@@ -385,7 +455,8 @@ class SettingsActivity : Activity() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            panel.put(account, 46, 8)
+            dialog.pinTop(account, 46, 8)
+            dialog.pinTop(listsHeader(), 24, 6)
             val accountHint = if (!available) "Set up TMDB first for artwork and metadata."
                 else "Manage $provider access on this TV or from the lobby."
             account.setOnFocusChangeListener { _, focused -> if (focused) hint.text = navHint(accountHint) }
@@ -405,6 +476,7 @@ class SettingsActivity : Activity() {
             }
             var initial: View? = account
             var locked = 0
+            var listRows = 0
             val listHint = navHint("← → Choose ${mediaOptions(provider)}. OK selects the list.")
             val navigationHint = navHint("OK  Open lists")
             val lists = sourcesFor(provider).filter {
@@ -441,6 +513,7 @@ class SettingsActivity : Activity() {
                     }
                 }
                 panel.put(row, 48, 6)
+                listRows++
             }
             if (provider == "Letterboxd") {
                 val activeList = LetterboxdLists.active(this@SettingsActivity)
@@ -498,13 +571,15 @@ class SettingsActivity : Activity() {
                 }
                 panel.put(officialRow, 48, 6)
                 panel.put(myRow, 48, 6)
+                listRows += 2
             }
             val defaultHint = if (locked > 0)
                 "Greyed lists need $provider access. Connect above or from Manage accounts."
             else "← → Choose ${mediaOptions(provider)}. OK selects the list."
             if (initial == null || initial == account) hint.text = navHint(notice ?: defaultHint)
+            dialog.boxScroll(menuBoxHeight(listRows, menuRowCapacity(214)))
             dialog.pin(hint, 40, 10)
-            dialog.open(initial, 430, (resources.displayMetrics.heightPixels * 0.82).toInt())
+            dialog.open(initial, 460)
         }
     }
 
@@ -543,12 +618,13 @@ class SettingsActivity : Activity() {
                 rows.addView(row, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
                 if (selected) initial = row
             }
+            dialog.boxScroll(menuBoxHeight(lists.size, menuRowCapacity(130)))
             if (initial == null) initial = rows.getChildAt(0)
             if (focus) initial?.requestFocus()
         }
         fill(LetterboxdLists.official(this), false)
         dialog.pin(hint, 40, 10)
-        dialog.open(initial, 480, (resources.displayMetrics.heightPixels * 0.84).toInt())
+        dialog.open(initial, 480)
         val age = System.currentTimeMillis() - LetterboxdLists.officialUpdatedAt(this)
         if (age < 0 || age > 24 * 3600_000L) {
             Wallpapers.worker.execute {
@@ -633,9 +709,7 @@ class SettingsActivity : Activity() {
 
         val address = ListWebServer.address(this)
         val qrSide = dp(126)
-        val qr = ImageView(this).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
+        val qr = qrImage(qrSide)
         val phoneInfo = CinemaColumn(this).apply {
             setPadding(dp(16), 0, 0, 0)
         }
@@ -668,10 +742,7 @@ class SettingsActivity : Activity() {
             Wallpapers.worker.execute {
                 val result = runCatching {
                     // Encode the TV's management address so a phone can scan it.
-                    Bitmap.createBitmap(
-                        Pairing("manage", address, "", "", 0, 0)
-                            .qrPixels(qrSide, Pairing.qrDark, boxFill),
-                        qrSide, qrSide, Bitmap.Config.ARGB_8888)
+                    qrBitmap(address, qrSide)
                 }
                 runOnUiThread {
                     if (!isDestroyed && dialog.isShowing) {
@@ -767,13 +838,14 @@ class SettingsActivity : Activity() {
                     }
                 }
             }
+            removeDialog.boxScroll(menuBoxHeight(custom.size, menuRowCapacity(126, 52), 52))
             removeDialog.pin(removeHint, 36, 10)
             removeDialog.setOnDismissListener {
                 if (!isDestroyed && dialog.isShowing && removeRow.visibility == View.VISIBLE) {
                     removeRow.post { if (dialog.isShowing) removeRow.requestFocus() }
                 }
             }
-            removeDialog.open(removeInitial, 460, (resources.displayMetrics.heightPixels * 0.7).toInt())
+            removeDialog.open(removeInitial, 460)
         }
 
         if (hasProfile) {
@@ -848,56 +920,103 @@ class SettingsActivity : Activity() {
         }
         footerHint.text = listHint
         dialog.pin(footerHint, 32, 8)
-        dialog.open(urlField, 500, (resources.displayMetrics.heightPixels * 0.88).toInt())
+        dialog.open(urlField, 500)
     }
 
     private fun manageAccounts(current: Source, saved: Set<String>,
                                focusProvider: String? = null, done: (String) -> Unit) {
         val dialog = Menu("Accounts")
         val ready = Source.TRENDING.provider in saved
-        val hint = label("", 12, muted)
-        var initial: View? = null
+        val hint = label("", 12, muted).apply { maxLines = 2 }
         val preferred = focusProvider ?: if (ready) current.provider else Source.TRENDING.provider
-        for (provider in providerNames) {
-            val source = sourceFor(provider)
-            val stored = provider in saved
-            val available = ready || provider == Source.TRENDING.provider
-            val state = when {
-                !available -> "Needs TMDB"
-                else -> accountState(provider, stored)
-            }
-            val row = ChoiceRow(this, provider, listOf(state), state) { it }
-            row.service(source)
-            dialog.panel.put(row, 48, 6)
-            if (preferred == provider) initial = row
-            row.setOnFocusChangeListener { _, focused ->
-                if (!focused) return@setOnFocusChangeListener
-                hint.text = navHint(when {
-                    !available -> "Set up TMDB first for artwork and metadata."
-                    provider == "TMDB" -> "TMDB artwork and metadata. MDBList is a separate account."
-                    stored -> "OK  Manage saved access on this TV"
-                    provider == "Trakt" || provider == "Simkl" ->
-                        "OK  Connect $provider on this TV" + if (BuildConfig.AUTH_ORIGIN.isNotEmpty()) " or by phone." else "."
-                    provider == "Jellyfin" -> "OK  Sign in to Jellyfin on this TV."
-                    provider == "Plex" -> "OK  Sign in with Plex on this TV."
-                    provider == "MDBList" -> "OK  Save MDBList API key for ratings and lists."
-                    provider == "Letterboxd" -> "OK  Set public Letterboxd username."
-                    else -> "OK  Set up $provider."
+        val layout = listOf(
+            listOf("TMDB", "MDBList"),
+            listOf("Trakt", "Simkl"),
+            listOf("WeTrakr", "Letterboxd"),
+            listOf("Jellyfin", "Plex")
+        )
+        val grid = CinemaColumn(this).apply { gravity = Gravity.TOP }
+        dialog.panel.addView(grid, LinearLayout.LayoutParams(-1, -2))
+        val tiles = mutableListOf<List<View>>()
+        var initial: View? = null
+        for ((rowIndex, providers) in layout.withIndex()) {
+            if (rowIndex == 3) {
+                grid.addView(View(this).apply {
+                    setBackgroundColor(Cinema.edge)
+                }, LinearLayout.LayoutParams(-1, dp(1)).apply {
+                    topMargin = dp(7)
+                    bottomMargin = dp(1)
                 })
             }
-            row.setOnClickListener {
-                if (!available) {
-                    initial?.requestFocus()
-                    return@setOnClickListener
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isBaselineAligned = false
+                clipChildren = false
+            }
+            val rowTiles = mutableListOf<View>()
+            for ((column, provider) in providers.withIndex()) {
+                val stored = provider in saved
+                val available = ready || provider == "TMDB"
+                val state = if (!available) "Needs TMDB" else accountState(provider, stored)
+                val tile = AccountTile(this, provider, state,
+                    providerColorIcon(provider), stored && available).apply {
+                    id = View.generateViewId()
+                    contentDescription = "$provider, $state"
+                    setOnFocusChangeListener { _, focused ->
+                        if (!focused) return@setOnFocusChangeListener
+                        hint.text = navHint(when {
+                            !available -> "Set up TMDB first for artwork and metadata."
+                            provider == "TMDB" -> "TMDB artwork and metadata. MDBList is a separate account."
+                            stored -> "OK  Manage saved access on this TV"
+                            provider == "Trakt" || provider == "Simkl" ->
+                                "OK  Connect $provider on this TV" + if (BuildConfig.AUTH_ORIGIN.isNotEmpty()) " or by phone." else "."
+                            provider == "WeTrakr" -> "OK  Connect WeTrakr with a device code."
+                            provider == "Jellyfin" -> "OK  Sign in to Jellyfin on this TV."
+                            provider == "Plex" -> "OK  Sign in with Plex on this TV."
+                            provider == "MDBList" -> "OK  Save MDBList API key for ratings and lists."
+                            provider == "Letterboxd" -> "OK  Set public Letterboxd username."
+                            else -> "OK  Set up $provider."
+                        })
+                    }
+                    setOnClickListener {
+                        if (!available) {
+                            hint.text = navHint("Set up TMDB first for artwork and metadata.")
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        manageAccountFor(provider, stored, done, onBack = {
+                            manageAccounts(current, saved, provider, done)
+                        })
+                    }
                 }
-                dialog.dismiss()
-                manageAccountFor(provider, stored, done, onBack = {
-                    manageAccounts(current, saved, provider, done)
+                row.addView(tile, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
+                    if (column > 0) leftMargin = dp(8)
                 })
+                rowTiles.add(tile)
+                if (preferred == provider) initial = tile
+            }
+            grid.addView(row, LinearLayout.LayoutParams(-1, dp(68)).apply {
+                topMargin = if (rowIndex == 0) 0 else dp(7)
+            })
+            tiles.add(rowTiles)
+        }
+        for (r in tiles.indices) {
+            for (c in tiles[r].indices) {
+                val self = tiles[r][c]
+                val column = c
+                val left = tiles[r].getOrNull(column - 1) ?: self
+                val right = tiles[r].getOrNull(column + 1) ?: self
+                val up = tiles.getOrNull(r - 1)?.getOrNull(column) ?: self
+                val down = tiles.getOrNull(r + 1)?.getOrNull(column) ?: self
+                self.nextFocusLeftId = left.id
+                self.nextFocusRightId = right.id
+                self.nextFocusUpId = up.id
+                self.nextFocusDownId = down.id
             }
         }
-        dialog.pin(hint, 32, 12)
-        dialog.open(initial)
+        dialog.pin(hint, 40, 10)
+        dialog.open(initial, 600)
     }
 
     private fun trackingAccount(provider: String, saved: Boolean, done: (String) -> Unit,
@@ -950,6 +1069,206 @@ class SettingsActivity : Activity() {
             }
         }
         menu.open(connect)
+    }
+
+    private fun wetrakrAccount(saved: Boolean, done: (String) -> Unit,
+                              onBack: (() -> Unit)? = null) {
+        if (!saved) {
+            wetrakrConnect(done, onBack)
+            return
+        }
+        val menu = Menu("WeTrakr")
+        menu.onBack = onBack
+        val connect = button("Reconnect with device code")
+        val message = label(
+            "WeTrakr is connected on this TV. Trending, popular and your tracking lists use your WeTrakr app key and account.",
+            14, muted).apply { maxLines = 4 }
+        menu.panel.put(message, 74)
+        menu.pin(connect, 46, 10)
+        connect.setOnClickListener {
+            menu.onBack = null
+            menu.dismiss()
+            wetrakrConnect(done, onBack = { wetrakrAccount(true, done, onBack) })
+        }
+        val remove = button("Disconnect from TV")
+        menu.pin(remove, 46, 10)
+        remove.setOnClickListener {
+            if (remove.text != "Confirm disconnect") {
+                remove.text = "Confirm disconnect"
+                message.text = "Remove local WeTrakr access? You can approve this TV again at any time."
+                return@setOnClickListener
+            }
+            menu.setCancelable(false)
+            connect.isEnabled = false
+            remove.isEnabled = false
+            Wallpapers.worker.execute {
+                val result = runCatching {
+                    val c = applicationContext
+                    Vault.save(c, Vault.load(c).replace(Source.WETRAKR_TRENDING, null)!!)
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    menu.dismiss()
+                    done(if (result.isSuccess) "WeTrakr disconnected from this TV."
+                        else "Couldn’t remove WeTrakr access.")
+                }
+            }
+        }
+        menu.open(connect, 480)
+    }
+
+    private fun wetrakrConnect(done: (String) -> Unit, onBack: (() -> Unit)? = null) {
+        val api = WeTrakrApi()
+        val menu = Menu("Connect to WeTrakr")
+        menu.onBack = onBack
+        menu.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        val panel = menu.panel
+        val client = EditText(this).apply {
+            typeface = inter
+            textSize = 14f
+            setTextColor(white)
+            setHintTextColor(muted)
+            hint = "WeTrakr app client ID (API key)"
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSaveEnabled = false
+            Cinema.field(this)
+            panel.put(this, 44, 10)
+        }
+        panel.put(label(
+            "Create an app in WeTrakr (Settings → API) to get a client ID. This TV then shows a code to approve.",
+            12, muted).apply { maxLines = 2 }, 34)
+        val connect = button("Get device code")
+        panel.put(connect, 44, 8)
+        val side = dp(118)
+        val qr = qrImage(side)
+        val codeDetails = CinemaColumn(this)
+        val url = label("", 15)
+        val code = label("", 26, orange)
+        codeDetails.put(label("Scan with your phone or visit", 13, muted), 24)
+        codeDetails.put(url, 26)
+        codeDetails.put(code, 38, 4)
+        val codeBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(qr, LinearLayout.LayoutParams(side, side))
+            addView(codeDetails, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(18) })
+        }
+        panel.put(codeBox, 118, 8)
+        val message = label("Enter your WeTrakr app client ID to begin.", 12, muted)
+        val cancel = button("Cancel")
+        menu.pin(message, 46, 6)
+        menu.pin(cancel, 46, 6)
+        var active = true
+        var device: WeTrakrDevice? = null
+        var deadline = 0L
+        lateinit var poll: Runnable
+        fun failed(error: Throwable) {
+            if (!active || isDestroyed) return
+            device = null
+            codeBox.visibility = View.GONE
+            qr.setImageDrawable(null)
+            code.text = ""
+            client.isEnabled = true
+            connect.isEnabled = true
+            connect.text = "Get a new code"
+            message.text = if (error is SourceError && !error.message.isNullOrBlank()) error.message
+                else "Couldn’t connect to WeTrakr. Check the client ID and network."
+            if (menu.isShowing) connect.requestFocus()
+        }
+        fun save(account: Account) {
+            menu.setCancelable(false)
+            connect.isEnabled = false
+            cancel.isEnabled = false
+            message.text = "Saving on this TV…"
+            Wallpapers.worker.execute {
+                val result = runCatching {
+                    val c = applicationContext
+                    Vault.save(c, Vault.load(c).replace(Source.WETRAKR_TRENDING, account)!!)
+                }
+                runOnUiThread {
+                    if (isDestroyed || !active) return@runOnUiThread
+                    menu.dismiss()
+                    done(if (result.isSuccess) "WeTrakr connected."
+                        else "Couldn’t save WeTrakr access on this TV.")
+                }
+            }
+        }
+        fun waitFor() {
+            if (!active || isDestroyed || !menu.isShowing) return
+            val current = device ?: return
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0) return failed(SourceError("Code expired. Get a new code."))
+            message.text = "Waiting for approval. Code expires in ${(remaining + 59999) / 60000} min."
+            message.removeCallbacks(poll)
+            message.postDelayed(poll, minOf(remaining, current.interval * 1000L))
+        }
+        poll = Runnable {
+            if (!active || isDestroyed || !menu.isShowing) return@Runnable
+            val current = device ?: return@Runnable
+            if (SystemClock.elapsedRealtime() >= deadline)
+                return@Runnable failed(SourceError("Code expired. Get a new code."))
+            val clientId = client.text.toString().trim()
+            Wallpapers.worker.execute {
+                val result = runCatching { api.pollDevice(clientId, current) }
+                runOnUiThread {
+                    if (!active || isDestroyed || !menu.isShowing) return@runOnUiThread
+                    result.onSuccess { account ->
+                        if (account == null) waitFor() else save(account)
+                    }.onFailure(::failed)
+                }
+            }
+        }
+        menu.setOnDismissListener {
+            active = false
+            message.removeCallbacks(poll)
+        }
+        connect.setOnClickListener {
+            val clientId = client.text.toString().trim()
+            if (clientId.isBlank()) {
+                message.text = "Enter your WeTrakr app client ID first."
+                client.requestFocus()
+                return@setOnClickListener
+            }
+            if (!clientId.matches(Regex("[A-Za-z0-9._-]{4,200}"))) {
+                message.text = "That doesn’t look like a WeTrakr client ID."
+                client.requestFocus()
+                return@setOnClickListener
+            }
+            device = null
+            codeBox.visibility = View.GONE
+            qr.setImageDrawable(null)
+            code.text = ""
+            client.isEnabled = false
+            connect.isEnabled = false
+            message.text = "Requesting a device code…"
+            Wallpapers.worker.execute {
+                val result = runCatching {
+                    val started = api.startDevice(clientId)
+                    val scan = if (started.verificationUrl.startsWith("https://wetrakr.com/activate"))
+                        "${started.verificationUrl}?code=${started.userCode}" else started.verificationUrl
+                    started to qrBitmap(scan, side)
+                }
+                runOnUiThread {
+                    if (!active || isDestroyed || !menu.isShowing) return@runOnUiThread
+                    result.onSuccess { (started, bitmap) ->
+                        device = started
+                        deadline = SystemClock.elapsedRealtime() + started.lifetime * 1000L
+                        qr.setImageBitmap(bitmap)
+                        url.text = started.verificationUrl.removePrefix("https://")
+                        code.text = started.userCode
+                        codeBox.visibility = View.VISIBLE
+                        connect.text = "Get a new code"
+                        waitFor()
+                    }.onFailure(::failed)
+                }
+            }
+        }
+        cancel.setOnClickListener { menu.goBack() }
+        menu.open(client, 480, (resources.displayMetrics.heightPixels * 0.86).toInt())
     }
 
     private fun pair(provider: String, done: (String) -> Unit, onBack: (() -> Unit)? = null) {
@@ -1039,7 +1358,7 @@ class SettingsActivity : Activity() {
                 val started = api.start(provider == "Trakt")
                 val side = dp(146)
                 started to Bitmap.createBitmap(
-                    started.qrPixels(side, Pairing.qrDark, Pairing.qrLight),
+                    started.qrPixels(side, Pairing.qrDark, Pairing.qrTile),
                     side, side, Bitmap.Config.ARGB_8888)
             }
             runOnUiThread {
@@ -1221,7 +1540,7 @@ class SettingsActivity : Activity() {
                 val side = dp(146)
                 val qrPair = Pairing(started.code, started.url, "", clientId, 600, 3)
                 started to Bitmap.createBitmap(
-                    qrPair.qrPixels(side, Pairing.qrDark, Pairing.qrLight),
+                    qrPair.qrPixels(side, Pairing.qrDark, Pairing.qrTile),
                     side, side, Bitmap.Config.ARGB_8888)
             }
             runOnUiThread {
@@ -1380,86 +1699,136 @@ class SettingsActivity : Activity() {
             }
             clipToOutline = true
         }
-        val badge = label("Up to date", 13, white).apply {
+        val badge = label("Checking for updates…", 12, white).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(12), 0, dp(12), 0)
-            background = roundedBox(Color.rgb(42, 42, 48), 15)
+            setPadding(dp(10), 0, dp(10), 0)
+            background = roundedBox(Color.rgb(42, 42, 48), 14)
         }
+        val version = label("Version ${BuildConfig.VERSION_NAME}", 13, muted)
         val whatsNew = button("What’s new").apply {
-            textSize = 13f
-            setPadding(dp(10), 0, dp(12), 0)
+            textSize = 12f
+            setPadding(dp(8), 0, dp(10), 0)
             icons(R.drawable.sparkles)
-            compoundDrawablePadding = dp(6)
-            setOnClickListener { toast("Release notes are coming soon.") }
+            compoundDrawablePadding = dp(5)
         }
         val pills = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(badge, LinearLayout.LayoutParams(-2, dp(30)))
-            addView(whatsNew, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(8) })
+            addView(badge, LinearLayout.LayoutParams(-2, dp(28)))
+            addView(whatsNew, LinearLayout.LayoutParams(-2, dp(28)).apply { leftMargin = dp(6) })
         }
         val heroText = CinemaColumn(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("Lobbycard", 26, white), LinearLayout.LayoutParams(-1, dp(32)))
-            addView(label("Version ${BuildConfig.VERSION_NAME}", 14, muted),
-                LinearLayout.LayoutParams(-1, dp(22)))
-            addView(pills, LinearLayout.LayoutParams(-1, dp(30)).apply { topMargin = dp(8) })
+            addView(label("Lobbycard", 24, white), LinearLayout.LayoutParams(-1, dp(30)))
+            addView(version, LinearLayout.LayoutParams(-1, dp(18)))
+            addView(pills, LinearLayout.LayoutParams(-1, dp(28)).apply { topMargin = dp(6) })
         }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             background = roundedBox(boxFill, 14, boxStroke)
-            addView(icon, LinearLayout.LayoutParams(dp(68), dp(68)))
-            addView(heroText, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+            addView(icon, LinearLayout.LayoutParams(dp(60), dp(60)))
+            addView(heroText, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(14) })
         }
-        panel.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        panel.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         panel.put(label(
             "Cinematic movie and TV wallpapers for Android TV. Render on your TV or connect to your own Lobbycard server.",
-            13, muted).apply { maxLines = 2 }, 42, 12)
+            12, muted).apply { maxLines = 2 }, 36, 6)
 
         val githubText = CinemaColumn(this).apply {
-            addView(label("Lobbycard on GitHub", 17, white).apply {
+            addView(label("Lobbycard on GitHub", 16, white).apply {
                 setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.star, 0, 0, 0)
                 compoundDrawablePadding = dp(8)
                 compoundDrawableTintList = android.content.res.ColorStateList.valueOf(orange)
             })
-            addView(label("Scan with your phone to view the project.", 13, muted),
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            addView(label("Scan with your phone to view the project.", 12, muted),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         }
-        val qrSide = dp(92)
-        val qr = ImageView(this).apply {
+        val qrSide = dp(84)
+        val qr = qrImage(qrSide).apply {
             contentDescription = "GitHub QR code"
-            background = roundedBox(white, 12)
-            clipToOutline = true
-            setImageBitmap(Bitmap.createBitmap(
-                Pairing("about", PROJECT_URL, "", "", 0, 0).qrPixels(qrSide, charcoal, white),
-                qrSide, qrSide, Bitmap.Config.ARGB_8888))
+            setImageBitmap(qrBitmap(PROJECT_URL, qrSide))
         }
         val github = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = roundedBox(boxFill, 14, boxStroke)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             addView(githubText, LinearLayout.LayoutParams(0, -2, 1f))
             addView(qr, LinearLayout.LayoutParams(qrSide, qrSide).apply { leftMargin = dp(12) })
         }
         panel.addView(github, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
-        val updates = linkRow("Check for updates") { toast("Update checks are coming soon.") }
-        panel.put(updates, 46, 16)
+        val updates = linkRow("Check for updates") { }
+        panel.put(updates, 42, 8)
         val credits = navigation().apply {
             text = "Credits & licenses"
             icons(R.drawable.info, R.drawable.arrow_right)
             setOnClickListener { aboutCreditsMenu() }
         }
-        panel.put(credits, 48, 4)
+        panel.put(credits, 42, 2)
 
         val done = button("Done")
-        dialog.pin(done, 48, 10)
+        dialog.pin(done, 42, 6)
         done.setOnClickListener { dialog.dismiss() }
-        dialog.open(updates, 560,
-            (resources.displayMetrics.heightPixels * 0.86).toInt())
+
+        var checking = false
+        var lastResult: UpdateCheck? = null
+        fun render(result: UpdateCheck) {
+            val available = result.available && result.latest != null
+            badge.text = when {
+                available -> "Update v${result.latest} available"
+                result.latest != null -> "Up to date · v${result.current}"
+                result.error == "unavailable" -> "Update check unavailable"
+                result.error == "rate limited" -> "Update check rate limited"
+                else -> "Couldn’t check updates"
+            }
+            badge.setTextColor(if (available) orange else white)
+            badge.background = roundedBox(
+                if (available) Color.rgb(62, 36, 22) else Color.rgb(42, 42, 48), 14,
+                if (available) orange else null)
+            version.text = UpdateChecker.statusLine(result)
+            updates.contentDescription = UpdateChecker.statusLine(result)
+        }
+        fun check(announce: Boolean) {
+            if (checking) {
+                if (announce) toast("Checking for updates…")
+                return
+            }
+            checking = true
+            updates.isEnabled = false
+            badge.text = "Checking for updates…"
+            badge.setTextColor(white)
+            badge.background = roundedBox(Color.rgb(42, 42, 48), 14)
+            UpdateChecker.refresh(applicationContext) { result ->
+                checking = false
+                lastResult = result
+                if (isDestroyed || !dialog.isShowing) return@refresh
+                updates.isEnabled = true
+                render(result)
+                if (announce) toast(when {
+                    result.available && result.latest != null ->
+                        "Lobbycard v${result.latest} is available. Scan the GitHub QR code with your phone."
+                    result.latest != null -> "Lobbycard ${result.current} is up to date."
+                    result.error == "unavailable" -> "Update check unavailable right now."
+                    result.error == "rate limited" -> "GitHub is rate limiting update checks. Try again later."
+                    else -> "Couldn’t check for updates. Check the network."
+                })
+            }
+        }
+        updates.setOnClickListener { check(true) }
+        whatsNew.setOnClickListener {
+            val current = lastResult
+            toast(when {
+                current?.available == true && current.latest != null ->
+                    "Lobbycard v${current.latest} is available. Scan the GitHub QR code with your phone."
+                current?.latest != null -> "You’re using the latest Lobbycard version."
+                else -> "Release notes are on GitHub. Scan the QR code with your phone."
+            })
+        }
+        dialog.open(done, 560)
+        check(false)
     }
 
     private fun aboutCreditsMenu() {
@@ -1489,7 +1858,7 @@ class SettingsActivity : Activity() {
         val done = button("Done")
         dialog.pin(done, 48, 10)
         done.setOnClickListener { dialog.goBack() }
-        dialog.open(done, 560, (resources.displayMetrics.heightPixels * 0.86).toInt())
+        dialog.open(done, 560)
     }
 
     private fun providerAccess(provider: String, saved: Boolean, done: (String) -> Unit,
@@ -1646,8 +2015,20 @@ class SettingsActivity : Activity() {
             username?.text?.clear()
             access?.text?.clear()
         }
-        dialog.open(if (saved) save else client, 420,
-            (resources.displayMetrics.heightPixels * 0.86).toInt())
+        dialog.open(if (saved) save else client, 420)
+    }
+
+    private var confirmExit: (() -> Unit)? = null
+    private var syncListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var updateCheck: (() -> Unit)? = null
+
+    // API 33+ registers an OnBackInvokedCallback only while the job is active.
+    @SuppressLint("GestureBackNavigation")
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && confirmExit != null)
+            confirmExit?.invoke()
+        else super.onBackPressed()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1700,21 +2081,22 @@ class SettingsActivity : Activity() {
         if (feed == Source.LETTERBOXD_LIST) {
             LetterboxdLists.active(this)?.let { media = LetterboxdLists.media(this, it.path) }
         }
-        left.put(section("Library"), 26, 10)
-        val switch = navigation().apply { icons(R.drawable.mode) }
-        left.put(switch, 41)
+        val switch = navigation().apply {
+            icons(R.drawable.mode)
+            setSingleLine(true)
+        }
         val picker = navigation().apply {
             textSize = 14f
             setSingleLine(true)
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val source = label("Server address", 13, muted)
         val address = EditText(this).apply {
             typeface = inter
-            textSize = 16f
+            textSize = 14f
             setTextColor(white)
             setHintTextColor(muted)
-            hint = "192.168.1.20:5000"
+            hint = "Server address"
+            contentDescription = "Server address"
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_DONE
@@ -1724,22 +2106,16 @@ class SettingsActivity : Activity() {
         }
         val accounts = section("Accounts")
         val access = navigation()
-        // Fixed-height slot under Mode: switching modes swaps panes without moving anything else.
-        val standalonePane = CinemaColumn(this).apply {
-            put(picker, 41, 3)
-            put(accounts, 26, 10)
-            put(access, 41)
-        }
-        val serverPane = CinemaColumn(this).apply {
-            put(source, 24, 12)
-            put(address, 48, 6)
-        }
-        val modeSlot = FrameLayout(this).apply {
-            clipChildren = false
-            addView(standalonePane, FrameLayout.LayoutParams(-1, -2))
-            addView(serverPane, FrameLayout.LayoutParams(-1, -2))
-        }
-        left.addView(modeSlot, LinearLayout.LayoutParams(-1, dp(121)))
+        left.put(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+            addView(switch, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(address, LinearLayout.LayoutParams(dp(184), -1).apply { marginStart = dp(6) })
+        }, 41)
+        left.put(section("Library"), 26, 10)
+        left.put(picker, 41, 3)
+        left.put(accounts, 26, 10)
+        left.put(access, 41)
         left.put(section("Appearance and rotation"), 26, 10)
         fun summary() = boxed("Wallpaper", theme.name, size.label)
         val style = navigation().apply {
@@ -1757,6 +2133,32 @@ class SettingsActivity : Activity() {
         }
         left.put(about, 38, 6)
         about.setOnClickListener { aboutMenu() }
+
+        val updateBanner = label("", 12, orange).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), 0)
+            background = roundedBox(Color.rgb(62, 36, 22), 14, orange)
+            isFocusable = false
+            isClickable = false
+        }
+        val updateBannerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(updateBanner, LinearLayout.LayoutParams(-2, dp(28)))
+        }
+        fun refreshUpdateBanner() {
+            val latest = UpdateChecker.updateAvailable(this)
+            if (latest == null) {
+                updateBannerRow.visibility = View.GONE
+            } else {
+                updateBanner.text = "Update v$latest available"
+                updateBannerRow.visibility = View.VISIBLE
+            }
+        }
+        right.addView(updateBannerRow, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(4)
+        })
 
         val heading = label("Wallpaper preview", 19).apply {
             maxLines = 1
@@ -1823,27 +2225,25 @@ class SettingsActivity : Activity() {
         footer.addView(exclude, LinearLayout.LayoutParams(-2, dp(30)).apply { leftMargin = dp(14) })
         right.put(footer, 38, 8)
 
-        fun generateLabel() = if (mode == Mode.SERVER) "Connect & preview" else
+        fun generateLabel() = if (mode == Mode.SERVER) {
+            if (prefs.contains("serverJob")) "View server progress" else "Generate on server"
+        } else
             if (batch == 1) "Generate wallpaper" else "Generate up to $batch"
         fun controls() {
             val local = mode == Mode.STANDALONE
             switch.text = boxed("Mode", if (local) "Standalone" else "Server")
-            standalonePane.visibility = if (local) View.VISIBLE else View.GONE
-            serverPane.visibility = if (local) View.GONE else View.VISIBLE
+            address.visibility = if (local) View.GONE else View.VISIBLE
             picker.text = boxed(feed.provider, sourceLabel(feed), media.labelFor(feed.provider))
             picker.service(feed, R.drawable.expand)
             access.text = "Manage accounts"
             access.icons(R.drawable.account, R.drawable.arrow_right)
             connect.text = generateLabel()
             status.text = if (local) "Generate wallpapers on this TV."
-                else "Enter your Lobbycard server’s LAN address."
+                else prefs.getString("serverProgress", "This TV selects titles. Your server renders them.")
         }
         switch.setOnClickListener {
             mode = if (mode == Mode.SERVER) Mode.STANDALONE else Mode.SERVER
-            val incoming = if (mode == Mode.STANDALONE) standalonePane else serverPane
-            incoming.alpha = 0f
             controls()
-            incoming.animate().alpha(1f).setDuration(180).start()
         }
         picker.setOnClickListener {
             chooseSource(feed, media) { option, chosen ->
@@ -1861,6 +2261,8 @@ class SettingsActivity : Activity() {
                 if (!isFinishing && !isDestroyed) manageAccounts(feed, saved) { controls(); status.text = it }
             }
         }
+        var running = false
+        var displayedFile: String? = null
         fun showCached() {
             val excluded = prefs.getStringSet("excludedTitles", emptySet())?.toSet() ?: emptySet()
             val cards = rotationCards(prefs.all, familyOnly, excluded)
@@ -1884,9 +2286,10 @@ class SettingsActivity : Activity() {
             val cached = Resolution.valueOf(prefs.getString("resolution", Resolution.UHD.name)!!)
             saved.text = "${cards.size} saved on this TV"
             saved.visibility = View.VISIBLE
-            var index = 0
+            var index = cards.indexOfFirst { it.file == displayedFile }.coerceAtLeast(0)
             fun display() {
                 val card = cards[index]
+                displayedFile = card.file
                 showFile(preview, File(Wallpapers.folder(this), card.file), 960)
                 heading.text = card.title
                 counter.text = boxed("", "${index + 1} / ${cards.size}")
@@ -1896,8 +2299,13 @@ class SettingsActivity : Activity() {
             }
             display()
             preview.setOnKeyListener { _, key, event ->
+                if (running && key == android.view.KeyEvent.KEYCODE_DPAD_LEFT) {
+                    if (event.action == android.view.KeyEvent.ACTION_DOWN) connect.requestFocus()
+                    return@setOnKeyListener true
+                }
                 if (key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
-                    if (event.action == android.view.KeyEvent.ACTION_DOWN && exclude.visibility == View.VISIBLE) {
+                    if (event.action == android.view.KeyEvent.ACTION_DOWN &&
+                        exclude.visibility == View.VISIBLE && exclude.isEnabled) {
                         exclude.requestFocus()
                         return@setOnKeyListener true
                     }
@@ -1955,18 +2363,54 @@ class SettingsActivity : Activity() {
             }
             connect.text = generateLabel()
         }
-        var running = false
+        var warning: Menu? = null
+        var backCallback: Any? = null
+        fun guardExit() {
+            confirmExit = {
+                if (warning == null) {
+                    val dialog = Menu("Leave during generation?")
+                    warning = dialog
+                    val message = if (mode == Mode.SERVER)
+                        "Still sending the list. Stay until the server accepts it to make sure rendering starts."
+                    else "Leaving stops generation after this title. Your previous wallpapers will stay on the TV."
+                    dialog.panel.put(label(message, 14, muted), 68, 8)
+                    val stay = button("Stay in Lobbycard")
+                    val leave = button("Stop and exit")
+                    dialog.pin(stay, 46, 6)
+                    dialog.pin(leave, 46, 6)
+                    dialog.setOnDismissListener { warning = null }
+                    stay.setOnClickListener { dialog.dismiss() }
+                    leave.setOnClickListener {
+                        if (running) Wallpapers.stop = true
+                        dialog.dismiss()
+                        finish()
+                    }
+                    dialog.open(stay, 440)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val callback = android.window.OnBackInvokedCallback { confirmExit?.invoke() }
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+                backCallback = callback
+            }
+        }
         fun refresh() {
             if (running) {
                 Wallpapers.stop = true
-                status.text = "Stopping after this title…"
+                status.text = if (mode == Mode.SERVER) "Stopping preview…" else "Stopping after this title…"
                 return
             }
             if (!connect.isEnabled) return
+            if (mode == Mode.SERVER && prefs.contains("serverJob")) {
+                ServerSync.resume(applicationContext)
+                status.text = prefs.getString("serverProgress", "Checking server…")
+                return
+            }
             val host = address.text.toString().trim()
             val selected = mode
             val chosenSource = feed
-            if (selected == Mode.STANDALONE && !Vault.configured(this)) {
+            if (!Vault.configured(this)) {
                 access.requestFocus()
                 access.performClick()
                 return
@@ -1978,12 +2422,15 @@ class SettingsActivity : Activity() {
             }
             val chosen = theme
             val output = size
-            status.text = if (selected == Mode.SERVER) "Loading ${theme.name}…" else "Generating ${output.label} ${theme.name} on this TV…"
+            status.text = if (selected == Mode.SERVER) "Sending ${chosenSource.display} to the server…" else "Generating ${output.label} ${theme.name} on this TV…"
             switch.isEnabled = false
             picker.isEnabled = false
             access.isEnabled = false
             running = true
-            connect.text = "Cancel"
+            guardExit()
+            exclude.isEnabled = false
+            connect.requestFocus()
+            connect.text = if (selected == Mode.SERVER) "Cancel request" else "Cancel"
             val requested = batch
             style.isEnabled = false
             address.isEnabled = false
@@ -1991,12 +2438,24 @@ class SettingsActivity : Activity() {
                 val result = runCatching {
                     Wallpapers.fetch(applicationContext, host, chosen, selected, chosenSource, output, requested,
                         media = media) { n ->
-                        runOnUiThread { if (!isDestroyed && !Wallpapers.stop) status.text = "Generated $n of $requested…" }
+                        runOnUiThread {
+                            if (!isDestroyed && !Wallpapers.stop) status.text = if (selected == Mode.SERVER)
+                                "Loading wallpaper $n of $requested…" else "Generated $n of $requested…"
+                        }
                     }
                 }
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     running = false
+                    warning?.dismiss()
+                    confirmExit = null
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        (backCallback as? android.window.OnBackInvokedCallback)?.let {
+                            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+                        }
+                        backCallback = null
+                    }
+                    exclude.isEnabled = true
                     connect.text = generateLabel()
                     switch.isEnabled = true
                     picker.isEnabled = true
@@ -2004,7 +2463,12 @@ class SettingsActivity : Activity() {
                     style.isEnabled = true
                     address.isEnabled = true
                     connect.requestFocus()
-                    result.onSuccess { showCached(); status.text = "Wallpaper preview updated." }.onFailure {
+                    result.onSuccess { count ->
+                        showCached()
+                        status.text = if (selected == Mode.SERVER) prefs.getString("serverProgress", "Server accepted the list.")
+                            else if (count < requested) "$count of $requested available for preview."
+                            else "Wallpaper preview updated."
+                    }.onFailure {
                         android.util.Log.w("Lobbycard", "$selected refresh failed: ${it.javaClass.simpleName}")
                         status.text = if (it is SourceError) it.message
                         else if (selected == Mode.STANDALONE)
@@ -2062,7 +2526,7 @@ class SettingsActivity : Activity() {
             row(themeRow) { "← →  Change setting        OK  Next option" }
             row(sizeRow) { sizeHint() }
             sizeRow.changed = { setHint(sizeHint()) }
-            if (mode == Mode.STANDALONE) row(amount) { "← → adjusts by one. OK cycles through presets." }
+            row(amount) { "← → adjusts by one. OK cycles through presets." }
             amount.setOnClickListener {
                 amount.pick(listOf(1, 5, 10, 20, 40, 60, 100).firstOrNull { it > amount.choice } ?: 1)
             }
@@ -2074,6 +2538,7 @@ class SettingsActivity : Activity() {
             val familyHelp = "Avoid non-family titles. Allows G, PG, TV-Y, TV-Y7, TV-G and TV-PG."
             row(familyRow) { familyHelp }
             familyRow.changed = { setHint(familyHelp) }
+            dialog.boxScroll(menuBoxHeight(6, menuRowCapacity(198)))
             dialog.pin(hint, 54, 6)
             dialog.pin(done, 48, 6)
             val doneHelp = "Timing saves now. Apply a preview to change the wallpaper."
@@ -2101,20 +2566,44 @@ class SettingsActivity : Activity() {
                     connect.requestFocus()
                 }
             }
-            dialog.open(themeRow, 400, (resources.displayMetrics.heightPixels * 0.86).toInt())
+            dialog.open(themeRow, 400)
         }
         connect.setOnClickListener { refresh() }
-        address.setOnEditorActionListener { _, _, _ -> connect.requestFocus(); false }
+        address.setOnEditorActionListener { _, _, _ -> picker.requestFocus(); false }
         setContentView(FrameLayout(this).apply {
             addView(Ambient(this@SettingsActivity))
             addView(root)
         })
         controls()
         showCached()
+        syncListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (!isDestroyed) {
+                if (UpdateChecker.isPref(key)) refreshUpdateBanner()
+                if (!running && mode == Mode.SERVER &&
+                    (key == "serverProgress" || key == "serverJob")) {
+                    showCached()
+                    connect.text = generateLabel()
+                    status.text = prefs.getString("serverProgress", "")
+                }
+            }
+        }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
+        updateCheck = {
+            if (UpdateChecker.isStale(applicationContext)) UpdateChecker.refresh(applicationContext)
+            refreshUpdateBanner()
+        }
+        ServerSync.resume(applicationContext)
         if (mode == Mode.SERVER && address.text.isEmpty()) address.requestFocus() else connect.requestFocus()
     }
 
+    override fun onResume() {
+        super.onResume()
+        updateCheck?.invoke()
+    }
+
     override fun onDestroy() {
+        syncListener?.let { Wallpapers.prefs(this).unregisterOnSharedPreferenceChangeListener(it) }
+        syncListener = null
+        updateCheck = null
         refreshListsUi = null
         ListWebServer.onChanged = null
         ListWebServer.stop()

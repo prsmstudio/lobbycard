@@ -693,6 +693,7 @@ def render_on_canvas(
     director,
     logo_path,
     background_dir,
+    output_name=None,
 ):
     """
     Draws all text, badges, logo onto a pre-built canvas.
@@ -938,8 +939,9 @@ def render_on_canvas(
     out = canvas.convert("RGB")
     subdir = background_dir
     os.makedirs(subdir, exist_ok=True)
-    filename = os.path.join(subdir, f"{clean_filename(title)}.jpg")
-    out.save(filename, quality=95)
+    filename = os.path.join(subdir, output_name or f"{'movie' if is_movie else 'tv'}-{tmdb_id}.jpg")
+    out.save(filename + ".tmp", format="JPEG", quality=95)
+    os.replace(filename + ".tmp", filename)
     print(f"Saved: {filename}")
     return filename
 
@@ -963,6 +965,8 @@ def process_item(
     imdb_id,
     ratings,
     director,
+    theme=None,
+    output_name=None,
 ):
     # Download backdrop once
     r = requests.get(image_url, timeout=10)
@@ -992,6 +996,7 @@ def process_item(
     saved_files = {}
 
     common_args = dict(
+        output_name=output_name,
         title=title,
         is_movie=is_movie,
         genre=genre,
@@ -1009,14 +1014,14 @@ def process_item(
         logo_path=logo_path,
     )
 
-    if VARIANT_DARK:
+    if VARIANT_DARK and theme in (None, "DARK"):
         canvas = build_canvas_DARK(original)
         canvas.paste(backdrop_small, (offset_x, 0), backdrop_small)
         f = render_on_canvas(canvas, background_dir=DIR_DARK, **common_args)
         if f:
             saved_files["dark"] = f
 
-    if VARIANT_COLOR:
+    if VARIANT_COLOR and theme in (None, "COLOR"):
         canvas = build_canvas_COLOR(original)
         canvas.paste(backdrop_small, (offset_x, 0), backdrop_small)
         f = render_on_canvas(canvas, background_dir=DIR_COLOR, **common_args)
@@ -1051,10 +1056,12 @@ def save_memory(memory):
                 return [make_serializable(i) for i in obj]
             return obj
 
-        with open(MEMORY_FILE, "w", encoding="utf-8") as f:
+        with open(MEMORY_FILE + ".tmp", "w", encoding="utf-8") as f:
             json.dump(make_serializable(memory), f, indent=2, ensure_ascii=False)
+        os.replace(MEMORY_FILE + ".tmp", MEMORY_FILE)
     except Exception as e:
         print(f"[Memory] Save error: {e}")
+        raise
 
 
 def ratings_hash(ratings):
@@ -1520,11 +1527,13 @@ def get_tmdb_new():
     return list(entries)
 # -------
 
-def delete_wallpaper_files(title):
+def delete_wallpaper_files(item):
     """Delete every rendered variant of a title."""
-    cleaned = clean_filename(title)
+    filename = os.path.basename(item.get("image_path") or "")
+    if not filename.endswith(".jpg"):
+        return
     for d in (DIR_DARK, DIR_COLOR):
-        path = os.path.join(d, f"{cleaned}.jpg")
+        path = os.path.join(d, filename)
         if os.path.exists(path):
             try:
                 os.remove(path)
@@ -1558,7 +1567,7 @@ def tag_entry(memory, key, source_names, active=None):
         active.add(key)
 
 
-def retire_wallpapers(memory, active, suspect_sources):
+def retire_wallpapers(memory, active, suspect_sources, managed_sources=None):
     """
     Delete wallpapers that are no longer part of the current set.
       • Listed by any source during THIS run            -> stays.
@@ -1585,7 +1594,9 @@ def retire_wallpapers(memory, active, suspect_sources):
     for k in list(memory):
         v = memory[k]
         seen = v.get("seen") or {}
-        if k in active or "Simkl" in seen:
+        if k in active or "Simkl" in seen or "TV selection" in seen:
+            continue
+        if managed_sources is not None and any(name not in managed_sources for name in seen):
             continue
         if any(name in suspect_sources for name in seen):
             continue
@@ -1603,13 +1614,28 @@ def retire_wallpapers(memory, active, suspect_sources):
                 continue
         title = v.get("title", k)
         print(f"[Remove] No longer in any source: {title}")
-        delete_wallpaper_files(title)
+        delete_wallpaper_files(v)
         del memory[k]
         removed += 1
     return removed
 
 
-def run_generation(batch_size=None, family_only=False):
+def generation_sources():
+    sources = [
+        ("jellyfin", "Jellyfin", get_jellyfin_library, JELLYFIN_ENABLED),
+        ("simkl_history", "Simkl", get_simkl_history, SIMKL_ENABLED and SIMKL_HISTORY_ENABLED),
+        ("simkl_planned", "Simkl planned", get_simkl_planned, SIMKL_ENABLED and SIMKL_PLANNED_ENABLED),
+        ("trakt_history", "Trakt history", get_trakt_history, TRAKT_ENABLED and TRAKT_HISTORY_ENABLED),
+        ("trakt_watchlist", "Trakt watchlist", get_trakt_watchlist, TRAKT_ENABLED and TRAKT_WATCHLIST_ENABLED),
+        ("trakt_list", "Trakt list", get_trakt_list, TRAKT_ENABLED and TRAKT_LIST_ENABLED),
+        ("tmdb_trending", "TMDB trending", get_tmdb_trending, TMDB_TRENDING_ENABLED),
+        ("tmdb_new", "TMDB new", get_tmdb_new, TMDB_NEW_ENABLED),
+    ]
+    return sources
+
+
+def run_generation(batch_size=None, family_only=False, source_id=None, titles=None, theme=None,
+                   published=None, cancelled=None):
     memory = load_memory()
     excluded = load_excluded_titles()
 
@@ -1618,16 +1644,15 @@ def run_generation(batch_size=None, family_only=False):
         if not v.get("seen"):
             v["seen"] = {"Legacy": _now()}
 
-    sources = [
-        ("Jellyfin", get_jellyfin_library),
-        ("Simkl", get_simkl_history),
-        ("Simkl planned", get_simkl_planned),
-        ("Trakt history", get_trakt_history),
-        ("Trakt watchlist", get_trakt_watchlist),
-        ("Trakt list", get_trakt_list),
-        ("TMDB trending", get_tmdb_trending),
-        ("TMDB new", get_tmdb_new),
-    ]
+    configured_sources = generation_sources() if titles is None else []
+    if source_id and source_id != "all":
+        configured_sources = [entry for entry in configured_sources if entry[0] == source_id]
+        if not configured_sources:
+            raise ValueError(f"Unknown generation source: {source_id}")
+    sources = [(name, fn) for _, name, fn, enabled in configured_sources if enabled]
+    if titles is not None:
+        sources = [("TV selection", lambda: titles)]
+        batch_size = None
     entry_sources = {}          # (tmdb_id, is_movie) -> {source names}, insertion-ordered
     source_counts = {}
     print("\n[Sources]")
@@ -1643,16 +1668,9 @@ def run_generation(batch_size=None, family_only=False):
             entry_sources.setdefault(entry, set()).add(name)
 
     # an enabled source that returned nothing is treated as "fetch failed", not "library emptied"
-    enabled = {
-        "Jellyfin": JELLYFIN_ENABLED,
-        "Trakt history": TRAKT_ENABLED and TRAKT_HISTORY_ENABLED,
-        "Trakt list": TRAKT_ENABLED and TRAKT_LIST_ENABLED,
-        "Trakt watchlist": TRAKT_ENABLED and TRAKT_WATCHLIST_ENABLED,
-        "Simkl planned": SIMKL_ENABLED and SIMKL_PLANNED_ENABLED,
-        "TMDB trending": TMDB_TRENDING_ENABLED, "TMDB new": TMDB_NEW_ENABLED,
-    }
-    suspect_sources = {n for n, on in enabled.items() if on and source_counts.get(n, 0) == 0}
-    refresh_jellyfin_links(memory, unavailable="Jellyfin" in suspect_sources)
+    suspect_sources = {name for name, count in source_counts.items() if not count}
+    if titles is None and source_id in (None, "all", "jellyfin"):
+        refresh_jellyfin_links(memory, unavailable="Jellyfin" in suspect_sources)
     for n in sorted(suspect_sources):
         print(f"[Keep] {n} is enabled but returned 0 entries — keeping its wallpapers this run")
 
@@ -1675,7 +1693,30 @@ def run_generation(batch_size=None, family_only=False):
     print(f"\n[run_generation] {len(unique_entries)} entries to process "
           f"({len(simkl_entries)} Simkl + {len(other_entries)} other)\n")
 
+    # Only replace TV-managed entries after their replacements are safely on disk.
+    selected = set(titles or ())
+    ready = set()
+
+    def publish(key):
+        ready.add(key)
+        retired = []
+        if titles is not None:
+            candidates = [k for k, v in memory.items() if "TV selection" in (v.get("seen") or {})
+                          and (v.get("tmdb_id"), v.get("is_movie")) not in selected]
+            candidates.sort(key=lambda k: memory[k].get("last_processed", ""))
+            excess = sum("TV selection" in (v.get("seen") or {}) for v in memory.values()) - len(selected)
+            count = max(0, excess) if len(ready) == len(selected) else int(excess > 0)
+            for k in candidates[:count]:
+                retired.append(memory.pop(k))
+        save_memory(memory)
+        for item in retired:
+            delete_wallpaper_files(item)
+        if published:
+            published(memory[key])
+
     for tmdb_id, is_movie in unique_entries:
+        if cancelled and cancelled():
+            break
         try:
             names = entry_sources[(tmdb_id, is_movie)]
             details = get_tmdb_details(tmdb_id, is_movie)
@@ -1689,7 +1730,7 @@ def run_generation(batch_size=None, family_only=False):
                 print(f"[Skip] No backdrop: {title}")
                 continue
 
-            if is_unreleased(details["release_date"]):
+            if titles is None and is_unreleased(details["release_date"]):
                 print(f"[Skip] Unreleased: {title}")
                 continue
 
@@ -1702,38 +1743,35 @@ def run_generation(batch_size=None, family_only=False):
             ratings       = get_mdblist_ratings(imdb_id) if imdb_id else {}
 
             rating_count = sum(1 for k in ["imdb","letterboxd","rt_critics","tmdb","trakt"] if ratings.get(k))
-            if not imdb_id or rating_count < 2:
+            if titles is None and (not imdb_id or rating_count < 2):
                 print(f"[Skip] Not enough ratings ({rating_count}/2): {title}")
                 continue
 
-            cache_key         = imdb_id or f"tmdb_{tmdb_id}"
+            cache_key         = imdb_id or index.get((tmdb_id, is_movie)) or f"tmdb_{media_type}_{tmdb_id}"
             r_hash            = ratings_hash(ratings)
             cached            = memory.get(cache_key, {})
-            old_hash          = cached.get("ratings_hash")
-            ratings_unchanged = old_hash == r_hash
-
-            all_exist = all([
-                not VARIANT_DARK    or os.path.exists(os.path.join(DIR_DARK,      f"{clean_filename(title)}.jpg")),
-                not VARIANT_COLOR   or os.path.exists(os.path.join(DIR_COLOR,     f"{clean_filename(title)}.jpg")),
-            ])
-
-            needs_regen = not ratings_unchanged or not all_exist
-
-            if not needs_regen:
+            hashes = dict(cached.get("theme_hashes", {}))
+            if "theme_hashes" not in cached:
+                hashes = dict.fromkeys(("color", "dark"), cached.get("ratings_hash"))
+            filename = os.path.basename(cached.get("image_path") or "")
+            variants = [("color", DIR_COLOR, VARIANT_COLOR), ("dark", DIR_DARK, VARIANT_DARK)]
+            needed = [key for key, folder, enabled in variants
+                      if enabled and theme in (None, key.upper()) and
+                      (hashes.get(key) != r_hash or not os.path.isfile(os.path.join(folder, filename)))]
+            if not needed:
                 print(f"[Cache] Up to date: {title}")
                 tag_entry(memory, cache_key, names, active)
-                save_memory(memory)
+                publish(cache_key)
                 continue
 
-            if not ratings_unchanged and cached:
-                print(f"[Regen] Ratings changed: {title} — replacing the image")
-            else:
-                print(f"[New] {title}")
+            print(f"[Render] {title}: {', '.join(needed)}")
 
             runtime  = details["runtime"]
             duration = f"{runtime} min" if runtime else None
 
             saved_files = process_item(
+                output_name   = filename if filename.endswith(".jpg") else None,
+                theme         = needed[0].upper() if len(needed) == 1 else None,
                 image_url     = f"{TMDB_IMG_BASE}{details['backdrop_path']}",
                 title         = title,
                 is_movie      = is_movie,
@@ -1761,6 +1799,7 @@ def run_generation(batch_size=None, family_only=False):
                 "is_movie":       is_movie,
                 "last_processed": _now(),
                 "ratings_hash":   r_hash,
+                "theme_hashes":   {**hashes, **dict.fromkeys(saved_files, r_hash)},
                 "ratings":        ratings,
                 # fields app.py needs
                 "year":           details["year"],
@@ -1774,14 +1813,17 @@ def run_generation(batch_size=None, family_only=False):
             if cached.get("simkl_watched_at"):
                 memory[cache_key]["simkl_watched_at"] = cached["simkl_watched_at"]
             tag_entry(memory, cache_key, names, active)
-            save_memory(memory)
+            publish(cache_key)
         except Exception as e:
             import traceback
             print(f"[ERROR] {tmdb_id} failed, continuing with next: {e}")
             traceback.print_exc()
             continue
 
-    removed = retire_wallpapers(memory, active, suspect_sources)
+    managed_sources = None if not source_id or source_id == "all" else {
+        name for _, name, _, _ in configured_sources
+    }
+    removed = 0 if titles is not None else retire_wallpapers(memory, active, suspect_sources, managed_sources)
     save_memory(memory)
     simkl_kept = sum(1 for v in memory.values() if "Simkl" in (v.get("seen") or {}))
     print(f"\n[run_generation] Done — {len(memory)} wallpapers ({simkl_kept} from Simkl), {removed} removed")

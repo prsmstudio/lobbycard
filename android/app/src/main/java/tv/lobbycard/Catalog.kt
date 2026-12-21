@@ -418,7 +418,11 @@ internal class Catalog(private val keys: Credentials) {
     }
 
     private fun activeAccount(c: Context, source: Source, account: Account): Account {
-        val active = if (account.refresh.isEmpty()) account else Activation().renew(account)
+        val active = when {
+            account.refresh.isEmpty() -> account
+            account.issuer == "wetrakr" -> WeTrakrApi().renew(account)
+            else -> Activation().renew(account)
+        }
         if (active !== account) Vault.save(c, keys.replace(source, active)!!)
         return active
     }
@@ -468,6 +472,21 @@ internal class Catalog(private val keys: Credentials) {
             pool.addAll(simklTrendingIds(items, movie))
         }
         return pool.distinct()
+    }
+
+    private fun wetrakrTitles(c: Context, source: Source, media: MediaFilter): List<TitleId> {
+        val account = keys.wetrakr ?: throw SourceError("Set up WeTrakr access first.")
+        val active = activeAccount(c, source, account)
+        val api = WeTrakrApi()
+        val status = when (source) {
+            Source.WETRAKR_WATCHING -> "watching"
+            Source.WETRAKR_WAITING -> "waiting"
+            Source.WETRAKR_PLANNING -> "planning"
+            Source.WETRAKR_WATCHED -> "watched"
+            else -> null
+        }
+        return if (status != null) filterMedia(api.tracking(active, status, media), media)
+            else api.discover(active, source == Source.WETRAKR_TRENDING, media)
     }
 
     private fun externalId(row: JSONObject, movie: Boolean): Int? {
@@ -689,6 +708,9 @@ internal class Catalog(private val keys: Credentials) {
                 filterMedia(jellyfin.library(account), media)
             }
             Source.MDBLIST_WATCHLIST, Source.MDBLIST_HISTORY -> mdblistTitles(source, media)
+            Source.WETRAKR_TRENDING, Source.WETRAKR_POPULAR, Source.WETRAKR_WATCHING,
+            Source.WETRAKR_WAITING, Source.WETRAKR_PLANNING, Source.WETRAKR_WATCHED ->
+                wetrakrTitles(c, source, media)
             Source.LETTERBOXD_DIARY, Source.LETTERBOXD_WATCHLIST, Source.LETTERBOXD_POPULAR,
             Source.LETTERBOXD_TOP, Source.LETTERBOXD_LIST -> letterboxdTitles(c, source, media)
             Source.PLEX_LIBRARY, Source.PLEX_RECENT -> plexTitles(source, media)

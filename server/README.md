@@ -1,18 +1,62 @@
 # Lobbycard server
 
-Copy `.env.example` to `.env` if you don't already have one. Configure a TMDB
-read token or v3 key and an MDBList key. From `server/`, run
-`docker compose up -d --build`. Open `http://<server-address>:5000/` and
-choose Generate. Generation is manual. Docker stores images under `output/`
-and metadata under `data/`.
+Lobbycard server renders and serves 4K `COLOR` and `DARK` wallpapers for the
+Android TV app. It is currently at version **0.9.0**; version 1.0.0 is planned
+after Trakt, Simkl, and WeTrakr service approvals are confirmed.
+
+## Install with Docker
+
+Requirements:
+
+- Docker Engine with the Docker Compose plugin.
+- A host on the same trusted LAN as the Android TV.
+- A TMDB read token or API v3 key. You can optionally add an MDBList API key
+  and tracking/Jellyfin settings.
+
+From the repository root:
+
+```sh
+cd server
+cp .env.example .env
+# Edit .env:
+#   TMDB_BEARER_TOKEN=...   (preferred, or set TMDB_API_KEY=...)
+#   MDBLIST_API_KEY=...     (optional ratings and lists)
+docker compose up -d --build
+```
+
+Open `http://<server-address>:5000/` to view the shared gallery, track
+rendering progress, cancel a running job, or regenerate the last selection
+sent by the TV. Confirm the server is running with:
+
+```sh
+curl http://<server-address>:5000/api/themes/list
+```
+
+The container includes a health check and stores images under `output/` and
+metadata under `data/` (mounted from `server/output` and `server/data`).
+Useful commands, run from `server/`:
+
+```sh
+docker compose logs -f lobbycard   # follow logs
+docker compose restart lobbycard   # restart
+docker compose down                # stop and remove the container
+git pull && docker compose up -d --build   # update after pulling new code
+```
+
+To connect the TV, open Lobbycard, choose **Mode → Server**, enter the server
+address and port such as `192.168.1.20:5000`, set up TMDB on the TV if needed,
+choose a source, and select **Generate on server**. The server uses its own
+TMDB access for artwork and optional MDBList access for ratings. TV account
+credentials and Jellyfin actions stay on the TV.
 
 Use a trusted LAN only. The gallery, generation and deletion controls share
 the same port and do not require authentication. Do not forward it to the internet.
 
 ## Optional tracking sources
 
-Configure these in `.env`, recreate the container and choose Generate.
-Enabled feeds are combined, with duplicate titles rendered once.
+Configure these in `.env` and recreate the container. Enabled feeds are
+combined, with duplicate titles rendered once, when started with
+`POST /api/generate`.
 
 - Trakt: set `TRAKT_ENABLED=true`, `TRAKT_CLIENT_ID` and a public
   `TRAKT_USERNAME`. Enable `TRAKT_WATCHLIST_ENABLED=true` for the built-in
@@ -41,7 +85,28 @@ Default limits are 100 per Trakt media type and 100 total for Simkl planned.
 Invalid themes return 400. A filter with no matches returns 404. An empty
 catalog returns 503. Keep the previous image cached on the TV in these cases.
 
-`GET /api/status` reports the wallpaper count and generation state.
-`POST /api/generate` starts a batch or reports that one is running.
+The Android app uses its own accounts and list selection. `POST /api/render`
+accepts `{"titles":["movie/42","tv/42"],"family":false,"theme":"COLOR","label":"TMDB Popular"}`
+(1–100 IDs) and returns `202` with a job `id`, or `409` if busy. Choose `COLOR`
+or `DARK`; omitting the theme keeps both variants for older clients. Rendering
+continues independently if the TV disconnects. `GET /api/status` reports the
+wallpaper count, total bytes, current job label, state, ready paths, and
+`ready/total` progress. `POST /api/cancel?id=<job-id>` asks the running job to
+stop after the current title.
+
+As titles finish, the TV can send the same selection body to
+`POST /api/wallpaper/status?theme=COLOR&batch=1` to receive matching `cards`;
+send only the titles already reported ready for an incremental update. Omit
+`batch=1` to sample one match. TV jobs bypass configured server feeds and use
+server TMDB access and optional MDBList ratings. Old TV-managed wallpapers are
+retired only after their replacements are published, so the catalog stays
+bounded to the latest TV selection size. A failed render keeps the existing
+collection. Other manually managed files are not rolled back automatically.
+
+`POST /api/generate` without a `source` replays the last TV selection (IDs,
+theme, family filter and source label). `GET /api/sources` returns `all` plus
+enabled feeds; `POST /api/generate` with `{"source":"tmdb_trending"}` (or
+another returned source ID) starts a feed job instead. An explicit `source`
+of `all` keeps the all-enabled feed behavior.
 
 Run offline tests with `python -m unittest -v` after installing `requirements.txt`.

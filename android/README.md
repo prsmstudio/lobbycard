@@ -1,23 +1,59 @@
 # Lobbycard for Android TV
 
-Server and Standalone modes, Android TV 8.0 or later. The `api` module and build foundation
-come from Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE).
-The Lobbycard application has its own package, plugin UUID and settings screen.
+Version **0.9.0** (pre-1.0). Version 1.0.0 is planned after service approvals
+for Trakt, Simkl, and WeTrakr are confirmed. Server and Standalone modes,
+Android TV 8.0 or later. The `api` module and build foundation come from
+Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
+application has its own package, plugin UUID and settings screen.
 
-## Build
+## Install on Android TV
 
-Use JDK 17, Android SDK platform 36 and Build Tools 36.0.0. From `android/`:
+### Build the APK
+
+Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0. Clone the
+repository and build from `android/`:
 
 ```sh
+git clone https://github.com/prsmstudio/lobbycard.git
+cd lobbycard/android
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_HOME=/path/to/Android/Sdk
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleDebug
+```
+
+The installable debug APK is written to
+`app/build/outputs/apk/debug/app-debug.apk`. Run the checks optionally with:
+
+```sh
+./gradlew :app:testDebugUnitTest :app:lintDebug
+```
+
+### Install with ADB
+
+On the TV, enable Developer options and network ADB debugging, then connect
+from the build computer:
+
+```sh
+adb connect <tv-ip>:5555
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The separate unmodified Sofadrop baseline APK is for build comparison only.
-It was built from the commit in NOTICE using `:app:assembleGithubDebug`
-and `:app:testGithubDebugUnitTest`. No API credentials are bundled.
+Open **Lobbycard** on the TV. If using Projectivy Launcher, enable Projectivy
+Premium and select Lobbycard under the launcher wallpaper provider settings.
+
+### First run
+
+- **Standalone:** Press **Mode** to choose Standalone, open **Manage accounts →
+  TMDB**, and enter a TMDB API key or read token. Add optional accounts, choose
+  a source under **Library**, and select **Generate**. No server is required.
+- **Server:** Start the [Docker server](../server/README.md), choose
+  **Mode → Server**, enter the LAN server address and port such as
+  `192.168.1.20:5000`, set up TMDB on the TV, choose a source, and select
+  **Generate on server**. The server needs its own TMDB access in `.env`.
+
+No API credentials are bundled in the APK. The separate unmodified Sofadrop
+baseline APK is for build comparison only. It was built from the commit in
+NOTICE using `:app:assembleGithubDebug` and `:app:testGithubDebugUnitTest`.
 
 ## Use
 
@@ -69,6 +105,11 @@ the service may still require renewed access.
 - **MDBList:** Set an MDBList API key as its own account. The key supplies
   ratings and the Watchlist and Watched history lists. Items missing a TMDB ID
   are resolved from their IMDb or TVDB ID.
+- **WeTrakr:** Create an app in WeTrakr (Settings → API) and enter its client ID
+  under Manage accounts → WeTrakr. Scan the shown device QR code or open the
+  activation URL and approve the code. Trending and Popular need the app key;
+  Watching, Waiting, Plan to Watch and Watched history also need the signed-in
+  account, whose refresh tokens rotate automatically.
 - **Letterboxd:** Set a public username to read Recent diary from the public RSS
   feed, the Watchlist, and the member's public lists. Popular this week works
   without a username. Official lists include six curated Letterboxd lists (Top
@@ -120,23 +161,47 @@ Developers: see [activation deployment](../server/auth/README.md). Without
 username; Simkl client ID and access token). Never put provider secrets or
 user credentials in Gradle properties or the APK.
 
-**Server:** Start the [server](../server/README.md) and generate wallpapers. In Lobbycard
-enter the server's LAN host and port, choose COLOR or DARK, and connect.
+**Server:** Start the updated [server](../server/README.md) and enter its LAN
+host and port. Both modes share the TV's accounts, source picker, media filters
+and batch size. Set up TMDB on the TV, choose a list, then **Generate on server**.
+This also activates automatic refresh after upgrading from the old server picker.
+The TV sends up to 100 typed TMDB IDs, the selected theme, the family filter and
+a source label to the server. Only the selected theme is rendered. Existing files
+for the other theme are kept. Once the server accepts the job, the TV can close:
+a background job keeps syncing progress and downloads newly ready titles into
+the preview and Projectivy rotation without waiting for the whole batch. The
+button changes to **View server progress** while a job is active. **Cancel
+request** stops sending before acceptance; once accepted, use the server gallery
+to cancel generation. Back during generation asks before leaving. Press Left
+from the preview to return to the generation control.
+Account credentials and Jellyfin actions stay on the TV. The server uses its
+own TMDB access for artwork and optional MDBList access for ratings.
+Titles are visible in the shared gallery and old TV-managed entries are replaced
+only after new renderings succeed. Use a trusted LAN.
+The TV caches all available matches for preview and rotation.
 The server still sends a 4K JPEG. In 1080p mode the TV downsizes it before
 caching, so the download size stays the same.
 Press Right to focus the preview, Up/Down to browse, then OK for full screen.
 Back returns to setup.
 In Projectivy Premium choose Lobbycard under the launcher wallpaper settings.
-Projectivy receives the Standalone batch or up to two cached Server titles.
+Projectivy receives the cached batch in both modes.
 Under **Appearance and rotation**, Refresh titles cycles through 10 minutes
 (default), 30 minutes, 1 hour, 6 hours and Manual. Auto-generate cycles through
 Every 12 hours, Every 24 hours (default), Every other day, Every 7 days and
 Off. Done saves both intervals for both modes. The provider requests fresh
 artwork on the first Projectivy call after the Refresh interval. When
-Auto-generate is due, Standalone renders a full new batch and Server asks the
-server to generate a fresh batch before fetching the current result. Projectivy
+Auto-generate is due, the TV fetches a fresh list and renders locally or sends
+the new selection to the server. Ordinary server refreshes reuse the saved IDs. Projectivy
 sets the display interval for cached images. Cached titles remain available
-during outages. Refresh the preview to fetch another sample immediately.
+during outages. In the server gallery, **Regenerate last batch** replays the
+last TV selection (IDs, theme and family filter) without needing server feeds.
+Refresh the preview to fetch another sample immediately.
+
+Open **About Lobbycard** to check GitHub releases and tags automatically. The
+About card shows the installed version and, when available, the newer version.
+To keep this screen clear, the About menu focuses **Done** and shows the result
+as a status badge. If a newer build is known, a banner appears above the preview
+on the main screen. All QR codes use orange modules on a dark rounded tile.
 
 For optional Jellyfin actions the server sends `jellyfin://items/<id>`.
 Lobbycard converts the ID into an explicit Jellyfin Android TV `ItemId`

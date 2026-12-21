@@ -207,10 +207,12 @@ class TrackingTest {
         assertTrue(Source.LETTERBOXD_DIARY.requiresAccount)
         assertTrue(Source.LETTERBOXD_WATCHLIST.requiresAccount)
         assertTrue(Source.LETTERBOXD_LIST.requiresAccount)
-        assertEquals(listOf("TMDB", "Trakt", "Simkl", "MDBList", "Letterboxd", "Jellyfin", "Plex"),
+        assertEquals(listOf("TMDB", "Trakt", "Simkl", "MDBList", "WeTrakr", "Letterboxd", "Jellyfin", "Plex"),
             Source.providers)
         assertTrue(Source.forProvider("Trakt").contains(Source.TRAKT_FAVORITES))
         assertTrue(Source.forProvider("TMDB").contains(Source.TMDB_UPCOMING))
+        assertTrue(Source.WETRAKR_TRENDING.requiresAccount)
+        assertTrue(Source.forProvider("WeTrakr").contains(Source.WETRAKR_WATCHED))
     }
 
     @Test fun autoGenerateFollowsSelectedIntervals() {

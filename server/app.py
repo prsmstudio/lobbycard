@@ -59,17 +59,41 @@ def matches(item):
     return True
 
 
-@app.get("/api/wallpaper/status")
+def source_matches(item, source_label):
+    if source_label is None:
+        return True
+    return source_label in (item.get("seen") or {})
+
+
+@app.route("/api/wallpaper/status", methods=["GET", "POST"])
 def wallpaper_status():
     theme = requested_theme()
+    titles = None
+    if request.method == "POST":
+        titles = set(gallery.tv_titles(request.get_json(silent=True)))
+        if not titles:
+            return jsonify(error="Invalid TV selection"), 400
     memory = load_memory()
     if not memory:
         return jsonify(error="No wallpapers generated yet"), 503
-    choices = [(item, name) for item, name in available(memory, theme) if matches(item)]
+    source_id = request.args.get("source", "all")
+    sources = {row["id"]: row["label"] for row in gallery.api_sources().get_json()}
+    if source_id not in sources:
+        abort(400, description="Choose an enabled server source")
+    source_label = None if source_id == "all" else sources[source_id]
+    choices = [(item, name) for item, name in available(memory, theme)
+               if matches(item) and source_matches(item, source_label)
+               and (titles is None or (item.get("tmdb_id"), item.get("is_movie")) in titles)]
     if not choices:
         return jsonify(error="No matching wallpapers"), 404
-    item, filename = random.choice(choices)
-    return jsonify(
+    if titles is not None and request.args.get("batch") == "1":
+        return jsonify(cards=[wallpaper_data(item, name, theme) for item, name in choices])
+    return jsonify(wallpaper_data(*random.choice(choices), theme))
+
+
+def wallpaper_data(item, filename, theme):
+    return dict(
+        path=("movie/" if item.get("is_movie") else "tv/") + str(item.get("tmdb_id")),
         imageUrl=url_for("serve_image", filename=filename, theme=theme or None, _external=True),
         actionUrl=item.get("deep_link") or "",
         title=item.get("title"), year=item.get("year"), genre=item.get("genre"),

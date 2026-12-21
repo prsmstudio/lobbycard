@@ -13,12 +13,13 @@ import java.util.concurrent.TimeUnit
 internal class Pairing(val code: String, val url: String, val ticket: String, val client: String,
                        val lifetime: Int, var interval: Int) {
     companion object {
-        /** App orange modules on a medium grey tile: palette-matched and still scannable. */
+        /** App orange modules on a dark rounded tile. */
         const val qrDark = 0xFFFF641A.toInt()
-        const val qrLight = 0xFFA6A4A2.toInt()
+        const val qrTile = 0xFF1E1D25.toInt()
+        const val qrLight = qrTile
     }
 
-    fun qrPixels(side: Int, dark: Int = 0xff000000.toInt(), light: Int = -1): IntArray {
+    fun qrPixels(side: Int, dark: Int = qrDark, light: Int = qrTile): IntArray {
         val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, side, side)
         return IntArray(side * side) { if (matrix[it % side, it / side]) dark else light }
     }

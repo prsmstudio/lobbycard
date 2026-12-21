@@ -22,8 +22,10 @@ import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import kotlin.math.sin
@@ -96,7 +98,7 @@ internal object Cinema {
     val warmIndicator = Color.rgb(255, 226, 200)
     val greyDot = Color.rgb(96, 94, 101)
     val edge = Color.rgb(56, 56, 63)
-    private val graphite = Color.rgb(42, 42, 47)
+    val graphite = Color.rgb(42, 42, 47)
     private val fieldFill = Color.rgb(24, 24, 28)
     const val RADIUS = 9f
     private val pressed = intArrayOf(android.R.attr.state_pressed)
@@ -170,7 +172,8 @@ private fun blend(from: Int, to: Int, t: Float): Int {
 
 internal class ChoiceRow<T>(
     context: Context, title: String, private val options: List<T>, current: T,
-    private val continuous: Boolean = false, private val format: (T) -> String
+    private val continuous: Boolean = false, insetDp: Int = 0,
+    private val format: (T) -> String
 ) : Button(context) {
     private val density = resources.displayMetrics.density
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
@@ -216,6 +219,10 @@ internal class ChoiceRow<T>(
         textSize = 15f
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         Cinema.button(this, true)
+        if (insetDp > 0) {
+            val px = (insetDp * density).toInt()
+            background = android.graphics.drawable.InsetDrawable(background, 0, px, 0, px)
+        }
         val inset = (12 * density).toInt()
         setPadding(inset, 0, inset, 0)
         describe()
@@ -391,6 +398,110 @@ internal class WallpaperPreview(context: Context) : ImageView(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         setMeasuredDimension(width, (width * 9 + 8) / 16)
+    }
+}
+
+/** Soft green status dot with a glowing halo. */
+internal class GlowDot(context: Context) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val green = Color.rgb(56, 224, 110)
+
+    override fun onDraw(canvas: Canvas) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = minOf(width, height) / 2f
+        if (radius <= 0f) return
+        paint.shader = RadialGradient(cx, cy, radius, intArrayOf(
+            (green and 0x00ffffff) or 0xD0000000.toInt(),
+            (green and 0x00ffffff) or 0x66000000,
+            green and 0x00ffffff),
+            floatArrayOf(0.18f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.shader = null
+        paint.color = green
+        canvas.drawCircle(cx, cy, radius * 0.36f, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(cx - radius * 0.10f, cy - radius * 0.10f, radius * 0.10f, paint)
+    }
+}
+
+/** Equal-size account tile with its original colour logo and optional connected dot. */
+internal class AccountTile(
+    context: Context, provider: String, state: String, icon: Int, connected: Boolean
+) : LinearLayout(context) {
+    private val density = resources.displayMetrics.density
+    private fun dp(n: Int) = (n * density).toInt()
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isFocusable = true
+        isClickable = true
+        descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        contentDescription = "$provider, $state"
+        setPadding(dp(11), 0, dp(10), 0)
+        fun surface(fill: Int) = GradientDrawable().apply {
+            cornerRadius = 12 * density
+            setColor(fill)
+        }
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), surface(Color.rgb(232, 87, 19)))
+            addState(intArrayOf(android.R.attr.state_focused), surface(Cinema.orange))
+            addState(intArrayOf(), surface(Cinema.graphite))
+        }
+        val logoBox = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                setColor(Pairing.qrTile)
+                cornerRadius = 10 * density
+                setStroke(1, 0x28ffffff)
+            }
+            clipChildren = false
+            clipToPadding = false
+        }
+        val logo = ImageView(context).apply {
+            setImageResource(icon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        logoBox.addView(logo, FrameLayout.LayoutParams(dp(29), dp(29), Gravity.CENTER))
+        addView(logoBox, LayoutParams(dp(38), dp(38)))
+        val inter = context.resources.getFont(R.font.inter_medium)
+        val text = CinemaColumn(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), 0, 0, 0)
+            addView(TextView(context).apply {
+                text = provider
+                textSize = 15f
+                typeface = inter
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+                isDuplicateParentStateEnabled = true
+                setTextColor(ColorStateList(arrayOf(
+                    intArrayOf(android.R.attr.state_focused), intArrayOf()),
+                    intArrayOf(Cinema.charcoal, Cinema.white)))
+            }, LayoutParams(-1, dp(20)))
+            addView(TextView(context).apply {
+                text = state
+                textSize = 12f
+                typeface = inter
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+                isDuplicateParentStateEnabled = true
+                setTextColor(ColorStateList(arrayOf(
+                    intArrayOf(android.R.attr.state_focused), intArrayOf()),
+                    intArrayOf(Cinema.charcoal, Cinema.muted)))
+            }, LayoutParams(-1, dp(17)))
+        }
+        addView(text, LayoutParams(0, -1, 1f))
+        if (connected) {
+            val dot = GlowDot(context).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            addView(dot, LayoutParams(dp(22), dp(22)).apply { marginStart = dp(3) })
+        }
     }
 }
 

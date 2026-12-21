@@ -30,6 +30,26 @@ class ServerTest {
         assertEquals("", server.parse("""{"title":"Test","imageUrl":"/image/Test.jpg"}""").certification)
     }
 
+    @Test fun renderRequestContainsOnlyTypedIdsAndFamilySetting() {
+        val body = org.json.JSONObject(renderBody(listOf(TitleId(true, 42, "jellyfin://items/private"),
+            TitleId(false, 42)), true, Theme.COLOR))
+        assertEquals(3, body.length())
+        assertEquals("COLOR", body.getString("theme"))
+        assertTrue(body.getBoolean("family"))
+        assertEquals("movie/42", body.getJSONArray("titles").getString(0))
+        assertEquals("tv/42", body.getJSONArray("titles").getString(1))
+        assertFalse(body.toString().contains("private"))
+    }
+
+    @Test fun batchKeepsBothMatchingCardsInTvOrder() {
+        val rows = """{"cards":[{"path":"tv/42","title":"Series","imageUrl":"/image/s.jpg"},
+            {"path":"movie/42","title":"Film","imageUrl":"/image/f.jpg"},
+            {"path":"movie/13","title":"Other","imageUrl":"/image/o.jpg"}]}"""
+        val film = TitleId(true, 42)
+        val cards = server.parseBatch(rows, listOf(film, TitleId(false, 42), film))
+        assertEquals(listOf("Film", "Series"), cards.map { it.second.title })
+    }
+
     @Test fun rejectsOtherHosts() {
         assertThrows(IllegalArgumentException::class.java) {
             server.parse("""{"title":"Test","imageUrl":"http://other.invalid/image/Test.jpg"}""")

@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# Show print() output in `docker logs` immediately (otherwise it's buffered and you only see Flask's access log)
+# Flush generation progress to docker logs immediately.
 ENV PYTHONUNBUFFERED=1
 
 # System dependencies for Pillow
@@ -25,5 +25,8 @@ RUN mkdir -p output data
 
 EXPOSE 5000
 
-# Start the web server. Trigger generation from the gallery or POST /api/generate.
-CMD ["python", "-u", "app.py"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/api/themes/list', timeout=3).close()"]
+
+# One worker shares the gallery's in-memory generation lock across requests.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--worker-class", "gthread", "--threads", "4", "app:app"]

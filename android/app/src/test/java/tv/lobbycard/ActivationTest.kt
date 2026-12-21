@@ -11,20 +11,31 @@ import org.junit.Test
 class ActivationTest {
     private val host = "https://auth.example.org"
 
+    /** ZXing does not retry light-on-dark codes, so check the matrix in binary black/white. */
+    private fun decode(side: Int, pixels: IntArray): String {
+        val readable = IntArray(pixels.size) {
+            if (pixels[it] == Pairing.qrTile) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        }
+        val source = RGBLuminanceSource(side, side, readable)
+        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+    }
+
     @Test fun qrOnlyContainsOfficialVerificationPage() {
         for (url in listOf("https://trakt.tv/activate", "https://simkl.com/pin")) {
             val pair = Pairing("ABCD", url, "ticket", "public", 300, 5)
-            val pixels = RGBLuminanceSource(146, 146, pair.qrPixels(146))
-            assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(pixels))).text)
+            assertEquals(url, decode(146, pair.qrPixels(146)))
         }
     }
 
-    @Test fun orangeOnGreyQrStillDecodes() {
+    @Test fun unifiedOrangeOnDarkQrDecodes() {
         val url = "http://192.168.1.20:8765"
         val side = 146
         val pair = Pairing("manage", url, "", "", 0, 0)
-        val pixels = RGBLuminanceSource(side, side, pair.qrPixels(side, Pairing.qrDark, Pairing.qrLight))
-        assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(pixels))).text)
+        val modules = pair.qrPixels(side)
+        assertTrue(modules.contains(Pairing.qrDark))
+        assertTrue(modules.contains(Pairing.qrTile))
+        assertEquals(Pairing.qrTile, Pairing.qrLight)
+        assertEquals(url, decode(side, modules))
     }
 
     @Test fun expiredAndDeniedPairingStopWithoutSaving() {
