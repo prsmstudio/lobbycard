@@ -8,7 +8,23 @@ Lobbycard is a wallpaper system for **Android TV** and **Projectivy Launcher**. 
 
 ### Option 1: Android TV app
 
-Requirements: Android TV 8.0 or later, JDK 17, Android SDK platform 36, and Build Tools 36.0.0. The app can render wallpapers locally in Standalone mode, or connect to the Docker server below.
+Requires Android TV 8.0 or later. The app can render wallpapers locally in Standalone mode, or connect to the Docker server below.
+
+Download the signed release APK from [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest) (`lobbycard-0.9.0.apk`). Enable developer options and network ADB on the TV, then connect and install:
+
+```sh
+adb connect <tv-ip>:5555
+adb install -r lobbycard-0.9.0.apk
+```
+
+If an older debug build is installed, uninstall it first because debug and release APKs use different signing keys:
+
+```sh
+adb uninstall tv.lobbycard
+adb install lobbycard-0.9.0.apk
+```
+
+Alternatively, build from source. Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0.
 
 ```sh
 git clone https://github.com/prsmstudio/lobbycard.git
@@ -16,12 +32,6 @@ cd lobbycard/android
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_HOME=/path/to/Android/Sdk
 ./gradlew :app:assembleDebug
-```
-
-Enable developer options and network ADB on the TV, then connect and install:
-
-```sh
-adb connect <tv-ip>:5555
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 

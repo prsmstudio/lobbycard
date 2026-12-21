@@ -1,8 +1,19 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins { alias(libs.plugins.android.application) }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(name: String): String? =
+    providers.gradleProperty(name).orNull
+        ?: System.getenv(name)
+        ?: keystoreProperties.getProperty(name)
 
 android {
     buildFeatures { buildConfig = true }
@@ -17,6 +28,24 @@ android {
         val origin = providers.gradleProperty("lobbycardAuthOrigin").orNull.orEmpty().trimEnd('/')
         require(origin.isEmpty() || origin.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?")))
         buildConfigField("String", "AUTH_ORIGIN", "\"$origin\"")
+    }
+    signingConfigs {
+        val storePath = signingValue("lobbycardReleaseStoreFile")
+        if (storePath != null) {
+            create("release") {
+                storeFile = rootProject.file(storePath)
+                storePassword = signingValue("lobbycardReleaseStorePassword")
+                keyAlias = signingValue("lobbycardReleaseKeyAlias")
+                keyPassword = signingValue("lobbycardReleaseKeyPassword")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingConfigs.findByName("release") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

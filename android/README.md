@@ -8,7 +8,27 @@ application has its own package, plugin UUID and settings screen.
 
 ## Install on Android TV
 
-### Build the APK
+### Install the release APK
+
+Download the signed release APK from
+[GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest)
+(`lobbycard-0.9.0.apk`). On the TV, enable Developer options and network ADB
+debugging, then connect and install from the build computer:
+
+```sh
+adb connect <tv-ip>:5555
+adb install -r lobbycard-0.9.0.apk
+```
+
+If an older debug build is installed, uninstall it first because debug and
+release APKs use different signing keys:
+
+```sh
+adb uninstall tv.lobbycard
+adb install lobbycard-0.9.0.apk
+```
+
+### Build the APK from source
 
 Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0. Clone the
 repository and build from `android/`:
@@ -19,24 +39,36 @@ cd lobbycard/android
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_HOME=/path/to/Android/Sdk
 ./gradlew :app:assembleDebug
+adb connect <tv-ip>:5555
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The installable debug APK is written to
-`app/build/outputs/apk/debug/app-debug.apk`. Run the checks optionally with:
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run
+the checks optionally with:
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 ```
 
-### Install with ADB
+To build a signed release APK, create an Android keystore and a local
+`android/keystore.properties` (never commit it) with:
 
-On the TV, enable Developer options and network ADB debugging, then connect
-from the build computer:
+```properties
+lobbycardReleaseStoreFile=keystore/lobbycard-release.jks
+lobbycardReleaseStorePassword=your-store-password
+lobbycardReleaseKeyAlias=lobbycard
+lobbycardReleaseKeyPassword=your-key-password
+```
+
+Then run:
 
 ```sh
-adb connect <tv-ip>:5555
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease
 ```
+
+The signed APK is written to `app/build/outputs/apk/release/app-release.apk`.
+The same properties may be supplied as Gradle properties or environment
+variables. Without them, Gradle produces an unsigned release APK.
 
 Open **Lobbycard** on the TV. If using Projectivy Launcher, enable Projectivy
 Premium and select Lobbycard under the launcher wallpaper provider settings.

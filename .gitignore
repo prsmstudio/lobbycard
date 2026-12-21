@@ -19,6 +19,7 @@ build/
 *.aab
 *.jks
 *.keystore
+keystore.properties
 google-services.json
 
 # Local agent/tooling files and reference snapshots
