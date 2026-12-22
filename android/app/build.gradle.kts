@@ -28,6 +28,15 @@ android {
         val origin = providers.gradleProperty("lobbycardAuthOrigin").orNull.orEmpty().trimEnd('/')
         require(origin.isEmpty() || origin.matches(Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?")))
         buildConfigField("String", "AUTH_ORIGIN", "\"$origin\"")
+        val simklClientId = (providers.gradleProperty("lobbycardSimklClientId").orNull
+            ?.takeIf { it.isNotBlank() }
+            ?: providers.environmentVariable("LOBBYCARD_SIMKL_CLIENT_ID").orNull
+                ?.takeIf { it.isNotBlank() }
+            ?: "").trim()
+        require(simklClientId.isEmpty() || simklClientId.matches(Regex("[A-Za-z0-9_-]{4,128}"))) {
+            "Invalid Simkl AUTH V2 Client ID"
+        }
+        buildConfigField("String", "SIMKL_CLIENT_ID", "\"$simklClientId\"")
     }
     signingConfigs {
         val storePath = signingValue("lobbycardReleaseStoreFile")
@@ -41,6 +50,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Install alongside the release app while testing service sign-in.
+            applicationIdSuffix = ".test"
+        }
         release {
             if (signingConfigs.findByName("release") != null) {
                 signingConfig = signingConfigs.getByName("release")

@@ -1,6 +1,6 @@
 # Lobbycard for Android TV
 
-Version **0.9.0** (pre-1.0). Version 1.0.0 is planned after service approvals
+Version **0.9.1** (pre-1.0). Version 1.0.0 is planned after service approvals
 for Trakt, Simkl, and WeTrakr are confirmed. Server and Standalone modes,
 Android TV 8.0 or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
@@ -12,12 +12,12 @@ application has its own package, plugin UUID and settings screen.
 
 Download the signed release APK from
 [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest)
-(`lobbycard-0.9.0.apk`). On the TV, enable Developer options and network ADB
+(`lobbycard-0.9.1.apk`). On the TV, enable Developer options and network ADB
 debugging, then connect and install from the build computer:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-0.9.0.apk
+adb install -r lobbycard-0.9.1.apk
 ```
 
 If an older debug build is installed, uninstall it first because debug and
@@ -25,7 +25,7 @@ release APKs use different signing keys:
 
 ```sh
 adb uninstall tv.lobbycard
-adb install lobbycard-0.9.0.apk
+adb install lobbycard-0.9.1.apk
 ```
 
 ### Build the APK from source
@@ -43,8 +43,10 @@ adb connect <tv-ip>:5555
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run
-the checks optionally with:
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Debug
+builds use package `tv.lobbycard.test`, the app label **Lobbycard Test**, and a
+separate Projectivy plugin UUID, so they can be installed alongside the release
+app. Run the checks optionally with:
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug
@@ -131,9 +133,13 @@ the service may still require renewed access.
   and renews tokens before expiry when fetching titles. Lobbycard requests up to
   100 entries. Older public username accounts continue working until you reconnect.
 - **Simkl:** Trending today, this week and this month are public lists. Plan to
-  Watch and History need an account. Reconnect if access is revoked. The TV
-  caches IDs, status and timestamps in app-private storage and checks for changes
-  before syncing.
+  Watch and History need an account. Sign-in uses Simkl AUTH V2 device flow with
+  an 8-character code and the TV app's public Client ID (no client secret). The
+  TV stores the refresh token with the rest of the encrypted account data and
+  renews the 7-day access token automatically. Accounts connected with the old
+  Simkl PIN flow are not upgraded automatically; reconnect Simkl once. Reconnect
+  if access is revoked. The TV caches IDs, status and timestamps in app-private
+  storage and checks for changes before syncing.
 - **MDBList:** Set an MDBList API key as its own account. The key supplies
   ratings and the Watchlist and Watched history lists. Items missing a TMDB ID
   are resolved from their IMDb or TVDB ID.
@@ -183,15 +189,25 @@ Request another code if it expires. Reconnecting replaces local access only
 after approval. Disconnect removes local access; revoke Lobbycard on the
 provider's website to invalidate its session.
 
-The QR contains only the provider website. Trakt tokens pass through the
-Lobbycard activation host during pairing and renewal. The TV retrieves the
-public Trakt and Simkl application IDs from that host, then pairs directly with
-Simkl. Both providers send lists directly to the TV. The wallpaper server is separate.
+The QR contains only the official provider verification page. Trakt tokens pass
+through the Lobbycard activation host during pairing and renewal. The TV
+retrieves the public Trakt and Simkl application IDs from that host, then pairs
+directly with Simkl AUTH V2 (the Simkl QR prefills the code, and the TV polls
+Simkl directly). Both providers send lists directly to the TV. The wallpaper
+server is separate.
 
-Developers: see [activation deployment](../server/auth/README.md). Without
-`lobbycardAuthOrigin`, builds offer manual setup (Trakt client ID and public
-username; Simkl client ID and access token). Never put provider secrets or
-user credentials in Gradle properties or the APK.
+Developers: see [activation deployment](../server/auth/README.md). The public
+Simkl AUTH V2 Client ID is embedded with `lobbycardSimklClientId` in
+`gradle.properties` (or `-PlobbycardSimklClientId=...` /
+`LOBBYCARD_SIMKL_CLIENT_ID`), so Simkl goes straight to the QR code without
+asking the user for setup values. When `lobbycardAuthOrigin` is configured, the
+activation service can override it. Without either value, builds offer manual
+setup (Trakt client ID and public username; Simkl public Client ID followed by
+the device code). Never put provider secrets or user credentials in Gradle
+properties or the APK. Simkl V2 Client IDs are public identifiers and have no
+client secret for the **TV, devices & command line** app type. Sign in
+separately on each TV and do not copy one grant's tokens between the TV and
+server.
 
 **Server:** Start the updated [server](../server/README.md) and enter its LAN
 host and port. Both modes share the TV's accounts, source picker, media filters

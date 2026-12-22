@@ -205,10 +205,11 @@ internal class Tracking(private val account: Account, private val request: (Requ
         val items = syncSimkl(state) { path ->
             val url = "https://api.simkl.com/sync/$path".toHttpUrl().newBuilder()
                 .addQueryParameter("client_id", account.client)
-                .addQueryParameter("app-name", "lobbycard").addQueryParameter("app-version", "1.0").build()
+                .addQueryParameter("app-name", "lobbycard")
+                .addQueryParameter("app-version", BuildConfig.VERSION_NAME).build()
             val builder = Request.Builder().url(url)
                 .header("Authorization", "Bearer ${account.access}")
-                .header("User-Agent", "Lobbycard/1.0")
+                .header("User-Agent", "Lobbycard/${BuildConfig.VERSION_NAME}")
             val raw = request(builder.build())
             if (raw.trim() == "null") JSONObject() else JSONObject(raw)
         }

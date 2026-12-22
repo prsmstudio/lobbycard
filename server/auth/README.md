@@ -9,7 +9,9 @@ Compose file there. Keep the gallery and its `.env` on a separate deployment.
 1. Register Lobbycard with [Trakt](https://trakt.tv/oauth/applications) for
    device authorization. Register `urn:ietf:wg:oauth:2.0:oob` as the redirect
    URI used on refresh. Register a [Simkl application](https://simkl.com/settings/developer/)
-   for PIN sign-in. Review both providers' distribution terms before release.
+   as **AUTH V2 → TV, devices & command line** for device sign-in; this client
+   type has no secret or redirect URI. Review both providers' distribution terms
+   before release.
 2. In the host's `server/.env` set only `TRAKT_CLIENT_ID`,
    `TRAKT_CLIENT_SECRET`, and `SIMKL_CLIENT_ID`. Keep the file private
    (mode 0600). No personal tokens, Simkl secret or TV credentials are needed.
@@ -35,7 +37,7 @@ Compose file there. Keep the gallery and its `.env` on a separate deployment.
 ## Data and limits
 
 `GET /v1/simkl` and `GET /v1/trakt` return only the public application/client ID used for public catalog lists without an account. The TV talks directly
-to Simkl for PIN issuance, polling and list access. `POST /v1/trakt/start`
+to Simkl AUTH V2 for device authorization, token polling, refresh and list access. `POST /v1/trakt/start`
 returns an opaque random ticket and user code. The device code stays in
 memory until expiry (at most 30 minutes), rejection, successful exchange,
 or process restart. Cancellation stops TV polling; abandoned tickets expire.

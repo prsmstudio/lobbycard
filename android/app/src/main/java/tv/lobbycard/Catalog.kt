@@ -301,10 +301,13 @@ internal class Catalog(private val keys: Credentials) {
     private val resolved = mutableMapOf<String, Int>()
     private val lbResolved = mutableMapOf<String, TitleId?>()
 
+    private class ProviderHttpError(val status: Int) : IOException(
+        if (status in 401..403) "Check the provider credentials." else "Provider returned HTTP $status.")
+
     private fun read(request: Request, limit: Long): ByteArray =
         client.newCall(request).execute().use { response ->
-            if (response.code in 401..403) throw IOException("Check the provider credentials.")
-            if (!response.isSuccessful) throw IOException("Provider returned HTTP ${response.code}.")
+            if (response.code in 401..403) throw ProviderHttpError(response.code)
+            if (!response.isSuccessful) throw ProviderHttpError(response.code)
             val source = response.body?.source() ?: throw IOException("Empty response.")
             if (source.request(limit + 1)) throw IOException("Response too large.")
             source.readByteArray()
@@ -376,13 +379,16 @@ internal class Catalog(private val keys: Credentials) {
     }
 
     private fun simklClient(c: Context): String {
-        keys.simkl?.client?.trim()?.takeIf { it.matches(idPattern) }?.let { return it }
+        keys.simkl?.takeIf { it.issuer == Activation.simklIssuer }
+            ?.client?.trim()?.takeIf { it.matches(idPattern) }?.let { return it }
         val prefs = Wallpapers.prefs(c)
         prefs.getString("publicSimklClient", null)?.trim()?.takeIf { it.matches(idPattern) }?.let { return it }
         val id = runCatching { Activation().publicClient(false) }.getOrNull()?.trim()
             ?.takeIf { it.matches(idPattern) }
         if (id != null) prefs.edit().putString("publicSimklClient", id).apply()
-        return id ?: "lobbycard"
+        return id
+            ?: BuildConfig.SIMKL_CLIENT_ID.trim().takeIf { it.matches(idPattern) }
+            ?: throw SourceError("Simkl public lists need the activation service or a saved Simkl Client ID.")
     }
 
     private fun traktPublicTitles(c: Context, source: Source, media: MediaFilter): List<TitleId> {
@@ -445,9 +451,26 @@ internal class Catalog(private val keys: Credentials) {
 
     private fun simklAccountTitles(c: Context, source: Source, media: MediaFilter): List<TitleId> {
         val account = keys.simkl ?: throw SourceError("Set up Simkl access first.")
+        if (account.issuer != Activation.simklIssuer || account.refresh.isEmpty())
+            throw SourceError("Please reconnect Simkl with AUTH V2.")
         val active = activeAccount(c, source, account)
-        val tracking = Tracking(active) { read(it, 16L * 1024 * 1024).decodeToString() }
-        return filterMedia(tracking.simkl(c, source == Source.SIMKL_PLANNED), media)
+        fun fetch(credentials: Account): List<TitleId> {
+            val tracking = Tracking(credentials) { read(it, 16L * 1024 * 1024).decodeToString() }
+            return filterMedia(tracking.simkl(c, source == Source.SIMKL_PLANNED), media)
+        }
+        return try {
+            fetch(active)
+        } catch (error: ProviderHttpError) {
+            if (error.status != 401) throw error
+            val renewed = Activation().renew(active, force = true)
+            Vault.save(c, keys.replace(source, renewed)!!)
+            try {
+                fetch(renewed)
+            } catch (retry: ProviderHttpError) {
+                if (retry.status == 401) throw SourceError("Please reconnect Simkl.")
+                throw retry
+            }
+        }
     }
 
     private fun simklTrendingTitles(c: Context, source: Source, media: MediaFilter): List<TitleId> {
@@ -466,8 +489,9 @@ internal class Catalog(private val keys: Credentials) {
                 .newBuilder()
                 .addQueryParameter("client_id", clientId)
                 .addQueryParameter("app-name", "lobbycard")
-                .addQueryParameter("app-version", "1.0").build()
-            val request = Request.Builder().url(url).header("User-Agent", "Lobbycard/1.0").build()
+                .addQueryParameter("app-version", BuildConfig.VERSION_NAME).build()
+            val request = Request.Builder().url(url)
+                .header("User-Agent", "Lobbycard/${BuildConfig.VERSION_NAME}").build()
             val items = JSONArray(read(request, 4L * 1024 * 1024).decodeToString())
             pool.addAll(simklTrendingIds(items, movie))
         }

@@ -67,6 +67,8 @@ internal object Vault {
             .put("refresh", credentials.trakt?.refresh).put("expires", credentials.trakt?.expires)
             .put("issuer", credentials.trakt?.issuer)
             .put("simkl", credentials.simkl?.client).put("token", credentials.simkl?.access)
+            .put("simklRefresh", credentials.simkl?.refresh).put("simklExpires", credentials.simkl?.expires)
+            .put("simklIssuer", credentials.simkl?.issuer)
             .put("jellyfin", credentials.jellyfin?.client).put("session", credentials.jellyfin?.access)
             .put("user", credentials.jellyfin?.userId).put("device", credentials.jellyfin?.device)
             .put("letterboxd", credentials.letterboxd?.client)
@@ -102,7 +104,10 @@ internal object Vault {
             Credentials(obj.getString("tmdb"), obj.optString("ratings"),
                 if (obj.has("traktAccess")) Account(obj.getString("trakt"), obj.getString("traktAccess"),
                     refresh = obj.optString("refresh"), expires = obj.optLong("expires"), issuer = obj.optString("issuer"))
-                else account("trakt", "username"), account("simkl", "token"),
+                else account("trakt", "username"),
+                if (obj.has("simkl")) Account(obj.getString("simkl"), obj.getString("token"),
+                    refresh = obj.optString("simklRefresh"), expires = obj.optLong("simklExpires"),
+                    issuer = obj.optString("simklIssuer")) else null,
                 if (obj.has("jellyfin")) Account(obj.getString("jellyfin"), obj.getString("session"),
                     obj.getString("user"), obj.getString("device")) else null,
                 obj.optString("letterboxd").takeIf { it.isNotBlank() }?.let { Account(it, "") },

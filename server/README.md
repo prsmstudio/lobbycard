@@ -1,7 +1,7 @@
 # Lobbycard server
 
 Lobbycard server renders and serves 4K `COLOR` and `DARK` wallpapers for the
-Android TV app. It is currently at version **0.9.0**; version 1.0.0 is planned
+Android TV app. It is currently at version **0.9.1**; version 1.0.0 is planned
 after Trakt, Simkl, and WeTrakr service approvals are confirmed.
 
 ## Install with Docker
@@ -12,6 +12,43 @@ Requirements:
 - A host on the same trusted LAN as the Android TV.
 - A TMDB read token or API v3 key. You can optionally add an MDBList API key
   and tracking/Jellyfin settings.
+
+### Published image (TrueNAS, Portainer, or another Docker host)
+
+Images are published to GitHub Container Registry as
+`ghcr.io/prsmstudio/lobbycard:0.9.1` (tags are also published for `v*`
+releases). Pull the image instead of using `build: .` when the compose file is
+not next to this repository's `server/Dockerfile`:
+
+```yaml
+services:
+  lobbycard:
+    image: ghcr.io/prsmstudio/lobbycard:0.9.1
+    container_name: lobbycard
+    ports:
+      - "5000:5000"
+    volumes:
+      - /srv/lobbycard/output:/app/output
+      - /srv/lobbycard/data:/app/data
+    env_file:
+      - /srv/lobbycard/.env
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+Create `/srv/lobbycard/.env` from `.env.example` first. On TrueNAS, use
+absolute paths for the bind mounts and `env_file`. If the GitHub package is
+still private, set its visibility to public in the repository's package
+settings or authenticate the Docker host to `ghcr.io`.
+
+Pushing to `main`, pushing a `v*` tag, or manually running the **Publish
+Docker image** workflow in GitHub Actions builds `server/Dockerfile` and
+pushes the image. Main-branch builds tag the version from
+`android/gradle/libs.versions.toml` and `latest`; release tags publish their
+semver tags.
+
+### Build from source
 
 From the repository root:
 
@@ -61,9 +98,13 @@ combined, with duplicate titles rendered once, when started with
 - Trakt: set `TRAKT_ENABLED=true`, `TRAKT_CLIENT_ID` and a public
   `TRAKT_USERNAME`. Enable `TRAKT_WATCHLIST_ENABLED=true` for the built-in
   Watchlist. Named custom lists remain separate.
-- Simkl: set `SIMKL_ENABLED=true`, `SIMKL_CLIENT_ID` and `SIMKL_ACCESS_TOKEN`.
-  Enable `SIMKL_PLANNED_ENABLED=true` for Plan to Watch. The server stores
-  IDs, statuses and activity timestamps under `data/` for incremental sync.
+- Simkl: set `SIMKL_ENABLED=true`, `SIMKL_CLIENT_ID` and `SIMKL_ACCESS_TOKEN`
+  (AUTH V2 token), or place a V2 token JSON file at `data/simkl_token.json`.
+  A **TV, devices & command line** app has no client secret; leave
+  `SIMKL_CLIENT_SECRET` empty. Enable `SIMKL_PLANNED_ENABLED=true` for Plan to
+  Watch. The server stores IDs, statuses and activity timestamps under `data/`
+  for incremental sync. Give the server its own Simkl authorization instead of
+  sharing the TV's refresh token.
 
 History defaults to on for enabled providers. For watchlists alone set
 `TRAKT_HISTORY_ENABLED=false` and `SIMKL_HISTORY_ENABLED=false`, and disable

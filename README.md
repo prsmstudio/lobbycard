@@ -2,7 +2,7 @@
 
 Lobbycard is a wallpaper system for **Android TV** and **Projectivy Launcher**. It renders cinematic movie and TV wallpapers in `COLOR` and `DARK` themes, either directly on the TV in Standalone mode or through a self-hosted Docker server.
 
-**Current version: 0.9.0.** This is the pre-1.0 release. Lobbycard 1.0.0 is planned after service approvals for Trakt, Simkl, and WeTrakr are confirmed. Public TMDB, MDBList, Letterboxd feeds, and local rendering work today; account sign-in integrations should be treated as test builds until 1.0.0.
+**Current version: 0.9.1.** This is the pre-1.0 release. Lobbycard 1.0.0 is planned after service approvals for Trakt, Simkl, and WeTrakr are confirmed. Public TMDB, MDBList, Letterboxd feeds, and local rendering work today; account sign-in integrations should be treated as test builds until 1.0.0.
 
 ## Install
 
@@ -10,18 +10,18 @@ Lobbycard is a wallpaper system for **Android TV** and **Projectivy Launcher**. 
 
 Requires Android TV 8.0 or later. The app can render wallpapers locally in Standalone mode, or connect to the Docker server below.
 
-Download the signed release APK from [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest) (`lobbycard-0.9.0.apk`). Enable developer options and network ADB on the TV, then connect and install:
+Download the signed release APK from [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest) (`lobbycard-0.9.1.apk`). Enable developer options and network ADB on the TV, then connect and install:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-0.9.0.apk
+adb install -r lobbycard-0.9.1.apk
 ```
 
 If an older debug build is installed, uninstall it first because debug and release APKs use different signing keys:
 
 ```sh
 adb uninstall tv.lobbycard
-adb install lobbycard-0.9.0.apk
+adb install lobbycard-0.9.1.apk
 ```
 
 Alternatively, build from source. Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0.
@@ -35,11 +35,39 @@ export ANDROID_HOME=/path/to/Android/Sdk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Open **Lobbycard** on the TV. For Projectivy Launcher wallpaper integration, choose Lobbycard under Projectivy's wallpaper provider settings (Projectivy Premium).
+The debug APK installs as **Lobbycard Test** (`tv.lobbycard.test`) with its own
+Projectivy plugin UUID, so it can coexist with the release APK. Open the app on
+the TV. For Projectivy Launcher wallpaper integration, choose the app under
+Projectivy's wallpaper provider settings (Projectivy Premium).
 
 ### Option 2: Docker server
 
 Requirements: Docker Engine and the Docker Compose plugin on a host on your LAN.
+
+#### Pull the published image (TrueNAS / Portainer)
+
+Use the GitHub Container Registry image when the compose file is not inside the repository checkout. Do not use `build: .` in TrueNAS's app editor; it looks for a `Dockerfile` in the TrueNAS compose directory. Set the `env_file` path to an absolute path (or use `environment:` variables):
+
+```yaml
+services:
+  lobbycard:
+    image: ghcr.io/prsmstudio/lobbycard:0.9.1
+    container_name: lobbycard
+    ports:
+      - "5003:5000"
+    volumes:
+      - /mnt/storage/configs/lobbycard/output:/app/output
+      - /mnt/storage/configs/lobbycard/data:/app/data
+    env_file:
+      - /mnt/storage/configs/lobbycard/.env
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+Create `/mnt/storage/configs/lobbycard/.env` from [`server/.env.example`](server/.env.example) and set `TMDB_BEARER_TOKEN` (or `TMDB_API_KEY`). Pushes to `main` and `v*` release tags publish `ghcr.io/prsmstudio/lobbycard`; see [`server/README.md`](server/README.md) for tag publishing and GHCR visibility notes.
+
+#### Build from source
 
 ```sh
 git clone https://github.com/prsmstudio/lobbycard.git
@@ -126,4 +154,4 @@ python -m unittest -v
 
 Licensed under the Apache License 2.0; see [`LICENSE`](LICENSE) and [`android/NOTICE`](android/NOTICE).
 
-The Android app builds on rfmarcos' [Sofadrop](https://github.com/rfmarcos/sofadrop) v1.2.4 and spocky's Projectivy wallpaper provider API. Inter and Playfair Display fonts are distributed under the SIL Open Font License. Third-party service marks and names belong to their respective owners.
+The Android app builds on rfmarcos' [Sofadrop](https://github.com/rfmarcos/sofadrop) v1.2.4 and spocky's Projectivy wallpaper provider API. Movie, TV and anime data from Simkl. Inter and Playfair Display fonts are distributed under the SIL Open Font License. Third-party service marks and names belong to their respective owners.

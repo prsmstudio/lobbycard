@@ -1022,24 +1022,30 @@ class SettingsActivity : Activity() {
     private fun trackingAccount(provider: String, saved: Boolean, done: (String) -> Unit,
                                 onBack: (() -> Unit)? = null) {
         val source = sourceFor(provider)
-        if (!saved && BuildConfig.AUTH_ORIGIN.isNotEmpty()) {
+        val canPair = BuildConfig.AUTH_ORIGIN.isNotEmpty() ||
+            (provider == "Simkl" && BuildConfig.SIMKL_CLIENT_ID.isNotEmpty())
+        if (!saved && canPair) {
             pair(provider, done, onBack)
+            return
+        }
+        if (!saved && provider == "Simkl") {
+            providerAccess(provider, false, done, onBack)
             return
         }
         val menu = Menu(provider)
         menu.onBack = onBack
         val connect = button(if (saved) "Reconnect" else "Connect")
-        val message = label(if (BuildConfig.AUTH_ORIGIN.isEmpty())
+        val message = label(if (!canPair)
             "Phone activation isn’t configured in this build. Manual setup is still available."
             else "Reconnect by phone or remove this account from the TV.", 14, muted)
         menu.panel.put(message, 58)
-        if (BuildConfig.AUTH_ORIGIN.isEmpty()) connect.text = "Manual setup"
+        if (!canPair) connect.text = "Manual setup"
         menu.pin(connect, 46, 10)
         connect.setOnClickListener {
             val reopen: () -> Unit = { trackingAccount(provider, saved, done, onBack) }
             menu.onBack = null
             menu.dismiss()
-            if (BuildConfig.AUTH_ORIGIN.isEmpty()) providerAccess(provider, saved, done, reopen)
+            if (!canPair) providerAccess(provider, saved, done, reopen)
             else pair(provider, done, reopen)
         }
         if (saved) {
@@ -1271,7 +1277,8 @@ class SettingsActivity : Activity() {
         menu.open(client, 480, (resources.displayMetrics.heightPixels * 0.86).toInt())
     }
 
-    private fun pair(provider: String, done: (String) -> Unit, onBack: (() -> Unit)? = null) {
+    private fun pair(provider: String, done: (String) -> Unit, onBack: (() -> Unit)? = null,
+                     clientId: String? = null) {
         val source = sourceFor(provider)
         val api = Activation()
         val menu = Menu("Connect to $provider")
@@ -1310,7 +1317,10 @@ class SettingsActivity : Activity() {
             Wallpapers.worker.execute {
                 val result = runCatching {
                     val c = applicationContext
-                    if (provider == "Simkl") simklCache(c).delete()
+                    if (provider == "Simkl") {
+                        simklCache(c).delete()
+                        Wallpapers.prefs(c).edit().putString("publicSimklClient", account.client).apply()
+                    }
                     Vault.save(c, Vault.load(c).replace(source, account)!!)
                 }
                 runOnUiThread {
@@ -1329,7 +1339,7 @@ class SettingsActivity : Activity() {
         retry.setOnClickListener {
             menu.onBack = null
             menu.dismiss()
-            pair(provider, done, onBack)
+            pair(provider, done, onBack, clientId)
         }
         cancel.setOnClickListener { menu.goBack() }
         var session: Pairing? = null
@@ -1355,7 +1365,7 @@ class SettingsActivity : Activity() {
         menu.open(cancel, 474, (resources.displayMetrics.heightPixels * 0.78).toInt())
         Wallpapers.worker.execute {
             val result = runCatching {
-                val started = api.start(provider == "Trakt")
+                val started = api.start(provider == "Trakt", clientId)
                 val side = dp(146)
                 started to Bitmap.createBitmap(
                     started.qrPixels(side, Pairing.qrDark, Pairing.qrTile),
@@ -1367,7 +1377,7 @@ class SettingsActivity : Activity() {
                     session = started
                     deadline = SystemClock.elapsedRealtime() + started.lifetime * 1000L
                     qr.setImageBitmap(bitmap)
-                    url.text = started.url.removePrefix("https://")
+                    url.text = started.display.removePrefix("https://")
                     code.text = started.code
                     waitFor(started)
                 }.onFailure(::failed)
@@ -1853,7 +1863,8 @@ class SettingsActivity : Activity() {
             "Inter and Playfair Display · SIL Open Font License",
             "Simple Icons · CC0 1.0. Trademarks belong to their respective owners.")
         group("Movie & TV data",
-            "This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+            "Movie, TV and anime data from Simkl. Trakt and Simkl marks belong to their owners.")
         group("Lobbycard license", "Apache License 2.0")
         val done = button("Done")
         dialog.pin(done, 48, 10)
@@ -1889,19 +1900,21 @@ class SettingsActivity : Activity() {
         val jelly = provider == "Jellyfin"
         val mdb = provider == "MDBList"
         val letter = provider == "Letterboxd"
+        val simkl = provider == "Simkl"
         val client = field(when {
             tmdb -> "TMDB API key or read token"
             jelly -> "http://192.168.1.20:8096"
             mdb -> "MDBList API key"
             letter -> "Letterboxd public username"
+            simkl -> "Simkl Client ID (AUTH V2)"
             else -> "$provider client ID"
         }, secret = tmdb || mdb, uri = jelly)
+        if (simkl) client.setText(Wallpapers.prefs(this).getString("publicSimklClient", "").orEmpty())
         val username = if (jelly) field("Jellyfin username", secret = false) else null
         val access = when {
             jelly -> field("Jellyfin password")
-            tmdb || mdb || letter -> null
+            tmdb || mdb || letter || simkl -> null
             provider == "Trakt" -> field("Public Trakt username", secret = false)
-            provider == "Simkl" -> field("Simkl access token")
             else -> field("Access token")
         }
         val message = label(when {
@@ -1910,7 +1923,7 @@ class SettingsActivity : Activity() {
             mdb -> "Used for the MDBList account lists and ratings on this TV."
             letter -> "Public username only. Reads Letterboxd’s public RSS feed."
             provider == "Trakt" -> "History, Watchlist and Favorites share this account."
-            provider == "Simkl" -> "History and Plan to Watch share this account."
+            simkl -> "Enter your public AUTH V2 Client ID, then approve the TV code on Simkl."
             else -> ""
         }, 12, muted)
         if (jelly) {
@@ -1929,7 +1942,12 @@ class SettingsActivity : Activity() {
                 pairJellyfin(url, done, reopen)
             }
         }
-        val save = button(if (jelly) "Sign in" else if (saved) "Replace saved access" else "Save on this TV")
+        val save = button(when {
+            jelly -> "Sign in"
+            simkl -> "Connect with code"
+            saved -> "Replace saved access"
+            else -> "Save on this TV"
+        })
         val remove = button(if (tmdb) "Remove all saved access" else "Remove $provider access")
         dialog.pin(message, 44, 6)
         dialog.pin(save, 46, 8)
@@ -1990,6 +2008,17 @@ class SettingsActivity : Activity() {
             val value = access?.text?.toString()?.trim().orEmpty()
             when {
                 key.isBlank() -> client.requestFocus()
+                simkl -> {
+                    if (!key.matches(Regex("[A-Za-z0-9_-]{4,128}"))) {
+                        message.text = "Enter a valid Simkl AUTH V2 Client ID."
+                        client.requestFocus()
+                    } else if (!Vault.configured(applicationContext)) {
+                        message.text = "Set up TMDB first."
+                    } else {
+                        dialog.dismiss()
+                        pair(provider, done, onBack, key)
+                    }
+                }
                 jelly -> {
                     val user = username!!.text.toString().trim()
                     if (user.isBlank()) username.requestFocus()
