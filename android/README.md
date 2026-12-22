@@ -1,6 +1,6 @@
 # Lobbycard for Android TV
 
-Version **0.9.1** (pre-1.0). Version 1.0.0 is planned after service approvals
+Version **0.9.2** (pre-1.0). Version 1.0.0 is planned after service approvals
 for Trakt, Simkl, and WeTrakr are confirmed. Server and Standalone modes,
 Android TV 8.0 or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
@@ -12,12 +12,12 @@ application has its own package, plugin UUID and settings screen.
 
 Download the signed release APK from
 [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest)
-(`lobbycard-0.9.1.apk`). On the TV, enable Developer options and network ADB
+(`lobbycard-0.9.2.apk`). On the TV, enable Developer options and network ADB
 debugging, then connect and install from the build computer:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-0.9.1.apk
+adb install -r lobbycard-0.9.2.apk
 ```
 
 If an older debug build is installed, uninstall it first because debug and
@@ -25,7 +25,7 @@ release APKs use different signing keys:
 
 ```sh
 adb uninstall tv.lobbycard
-adb install lobbycard-0.9.1.apk
+adb install lobbycard-0.9.2.apk
 ```
 
 If you do not have ADB, download the APK on the TV with a file downloader,

@@ -4,7 +4,7 @@ Lobbycard turns movies and TV shows into rotating wallpapers for **Projectivy La
 
 ![Android TV home screen with Lobbycard’s The Godfather wallpaper behind the app row](docs/godfather-lobbycard.jpg)
 
-**Current version: 0.9.1.** This is the pre-1.0 release. Lobbycard 1.0.0 is planned after service approvals for Trakt, Simkl, and WeTrakr are confirmed. Public TMDB, MDBList, Letterboxd feeds, and local rendering work today; account sign-in integrations should be treated as test builds until 1.0.0.
+**Current version: 0.9.2.** This is the pre-1.0 release. Lobbycard 1.0.0 is planned after service approvals for Trakt, Simkl, and WeTrakr are confirmed. Public TMDB, MDBList, Letterboxd feeds, and local rendering work today; account sign-in integrations should be treated as test builds until 1.0.0.
 
 ## Quick start
 
@@ -21,18 +21,18 @@ Get a key from [TMDB account settings](https://www.themoviedb.org/settings/api).
 
 Requires Android TV 8.0 or later. The app can render wallpapers locally in Standalone mode, or connect to the Docker server below.
 
-Download the signed release APK from [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest) (`lobbycard-0.9.1.apk`). Enable developer options and network ADB on the TV, then connect and install:
+Download the signed release APK from [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest) (`lobbycard-0.9.2.apk`). Enable developer options and network ADB on the TV, then connect and install:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-0.9.1.apk
+adb install -r lobbycard-0.9.2.apk
 ```
 
 If an older debug build is installed, uninstall it first because debug and release APKs use different signing keys:
 
 ```sh
 adb uninstall tv.lobbycard
-adb install lobbycard-0.9.1.apk
+adb install lobbycard-0.9.2.apk
 ```
 
 If you do not have ADB, download the APK on the TV with a file downloader, allow installing unknown apps for that app, and open the downloaded file. Release and debug builds can coexist: debug builds install as **Lobbycard Test** (`tv.lobbycard.test`).
@@ -64,7 +64,7 @@ Use the GitHub Container Registry image when the compose file is not inside the 
 ```yaml
 services:
   lobbycard:
-    image: ghcr.io/prsmstudio/lobbycard:0.9.1
+    image: ghcr.io/prsmstudio/lobbycard:0.9.2
     container_name: lobbycard
     ports:
       - "5003:5000"
