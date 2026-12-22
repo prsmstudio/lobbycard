@@ -1,8 +1,7 @@
 # Lobbycard for Android TV
 
-Version **0.9.2** (pre-1.0). Version 1.0.0 is planned after service approvals
-for Trakt, Simkl, and WeTrakr are confirmed. Server and Standalone modes,
-Android TV 8.0 or later. The `api` module and build foundation come from
+**Lobbycard 1.0.0** supports Standalone and Server modes on Android TV 8.0
+or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
 application has its own package, plugin UUID and settings screen.
 
@@ -10,29 +9,27 @@ application has its own package, plugin UUID and settings screen.
 
 ### Install the release APK
 
-Download the signed release APK from
-[GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest)
-(`lobbycard-0.9.2.apk`). On the TV, enable Developer options and network ADB
-debugging, then connect and install from the build computer:
+Download the signed [lobbycard-1.0.0.apk](https://github.com/prsmstudio/lobbycard/releases/download/v1.0.0/lobbycard-1.0.0.apk)
+on your TV and open it. If prompted, allow your downloader or file manager
+to install unknown apps. For an ADB install, enable network debugging on
+the TV and run:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-0.9.2.apk
+adb install -r lobbycard-1.0.0.apk
 ```
 
-If an older debug build is installed, uninstall it first because debug and
-release APKs use different signing keys:
+### Update on the TV
 
-```sh
-adb uninstall tv.lobbycard
-adb install lobbycard-0.9.2.apk
-```
+If you use 0.9.x, manually install 1.0.0 over the signed app to keep your settings.
+For subsequent releases, open **About → Check for updates** or select the
+update banner. Choose **Download & install**, then **Install update**.
+If Android opens **Install unknown apps**, allow Lobbycard, return and select
+**Install update** again. Confirm the update in Android’s installer.
 
-If you do not have ADB, download the APK on the TV with a file downloader,
-allow installing unknown apps for that app, and open the downloaded file.
-Release and debug builds can coexist: debug builds use package
-`tv.lobbycard.test`, the app label **Lobbycard Test**, and a separate
-Projectivy plugin UUID.
+Lobbycard verifies the GitHub release APK’s size, SHA-256, package, version and
+signing certificate. Lobbycard Test uses a separate package and cannot update
+itself from the public APK.
 
 ### Build the APK from source
 
@@ -94,7 +91,8 @@ Premium and select Lobbycard under the launcher wallpaper provider settings.
   MDBList is optional for titles sent from the TV, but server-generated feeds
   need an `MDBLIST_API_KEY` in `.env`.
 
-No API credentials are bundled in the APK. The separate unmodified Sofadrop
+The official APK includes public app IDs for Trakt, Simkl and WeTrakr.
+Your own TMDB key and account tokens stay private. The separate unmodified Sofadrop
 baseline APK is for build comparison only. It was built from the commit in
 NOTICE using `:app:assembleGithubDebug` and `:app:testGithubDebugUnitTest`.
 
@@ -189,8 +187,8 @@ Removing access leaves the cached wallpapers available.
 
 ### Connect by phone
 
-In a build configured for activation, open **Manage accounts → Trakt** or
-**Simkl**, or the Account row at the top of that service's library menu. Scan
+Open **Manage accounts** and select **Trakt**, **Simkl**, **WeTrakr** or
+**Plex**, or select Account at the top of that service’s library menu. Scan
 the QR code or open the displayed address on your phone, enter the TV code and
 approve. The TV checks for approval automatically. Cancel stops checking.
 Request another code if it expires. Reconnecting replaces local access only
@@ -253,11 +251,8 @@ during outages. In the server gallery, **Regenerate last batch** replays the
 last TV selection (IDs, theme and family filter) without needing server feeds.
 Refresh the preview to fetch another sample immediately.
 
-Open **About Lobbycard** to check GitHub releases and tags automatically. The
-About card shows the installed version and, when available, the newer version.
-To keep this screen clear, the About menu focuses **Done** and shows the result
-as a status badge. If a newer build is known, a banner appears above the preview
-on the main screen. All QR codes use orange modules on a dark rounded tile.
+Open **About** to check the latest stable GitHub release. The update banner
+above the preview opens the same screen. See [Update on the TV](#update-on-the-tv).
 
 For optional Jellyfin actions the server sends `jellyfin://items/<id>`.
 Lobbycard converts the ID into an explicit Jellyfin Android TV `ItemId`

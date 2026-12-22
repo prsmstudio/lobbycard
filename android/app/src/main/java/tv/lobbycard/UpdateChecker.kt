@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -15,10 +14,16 @@ internal data class UpdateCheck(
     val current: String,
     val latest: String? = null,
     val available: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val apk: UpdateApk? = null
 )
 
-/** Checks GitHub releases/tags for a newer Lobbycard build. Unavailable repos fail gracefully. */
+internal data class UpdateApk(val version: String, val size: Long, val digest: String) {
+    val name get() = "lobbycard-$version.apk"
+    val url get() = "${UpdateChecker.PROJECT_URL}/releases/download/v$version/$name"
+}
+
+/** Only advertise published releases with a matching installable asset. */
 internal object UpdateChecker {
     const val PROJECT_URL = "https://github.com/prsmstudio/lobbycard"
     private const val repo = "prsmstudio/lobbycard"
@@ -69,35 +74,34 @@ internal object UpdateChecker {
         }
     }
 
-    private fun latestRelease(): String? {
-        val (status, body) = fetch("$api/releases/latest")
-        if (status == 200) {
-            val tag = runCatching { JSONObject(body).optString("tag_name") }.getOrNull().orEmpty().trim()
-            if (versionParts(tag).isNotEmpty()) return tag
+    internal fun release(body: JSONObject, current: String): UpdateCheck {
+        val tag = body.optString("tag_name")
+        val unavailable = UpdateCheck(current, error = "unavailable")
+        if (body.optBoolean("draft") || body.optBoolean("prerelease") ||
+            !tag.matches(Regex("v[0-9]{1,8}\\.[0-9]{1,8}\\.[0-9]{1,8}"))) return unavailable
+        val version = tag.drop(1)
+        if (!isNewer(version, current)) return UpdateCheck(current, version)
+        val assets = body.optJSONArray("assets") ?: return unavailable
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            val apk = UpdateApk(version, asset.optLong("size"), asset.optString("digest"))
+            if (asset.optString("name") == apk.name && asset.optString("browser_download_url") == apk.url &&
+                asset.optString("state") == "uploaded" && apk.size in 1..64L * 1024 * 1024 &&
+                apk.digest.matches(Regex("sha256:[0-9a-f]{64}")))
+                return UpdateCheck(current, version, available = true, apk = apk)
         }
-        if (status != 404 && status != 200) {
-            // Fall through to tags: releases may be disabled or empty while tags exist.
-        }
-        val (tagStatus, tagBody) = fetch("$api/tags?per_page=100")
-        if (tagStatus != 200) {
-            throw IOException(when {
-                status == 404 || tagStatus == 404 -> "unavailable"
-                status == 403 || tagStatus == 403 -> "rate limited"
-                else -> "HTTP $tagStatus"
-            })
-        }
-        val tags = runCatching { JSONArray(tagBody) }.getOrNull() ?: JSONArray()
-        val names = (0 until tags.length()).mapNotNull { index ->
-            tags.optJSONObject(index)?.optString("name")?.trim()?.takeIf { versionParts(it).isNotEmpty() }
-        }
-        return names.maxWithOrNull { a, b -> compareVersions(a, b) }
+        return unavailable
     }
 
     fun check(current: String = BuildConfig.VERSION_NAME): UpdateCheck {
         return try {
-            val latest = latestRelease()
-            if (latest == null) UpdateCheck(current, error = "unavailable")
-            else UpdateCheck(current, latest.trimStart('v'), isNewer(latest, current))
+            val (status, body) = fetch("$api/releases/latest")
+            when (status) {
+                200 -> release(JSONObject(body), current)
+                403, 429 -> throw IOException("rate limited")
+                404 -> throw IOException("unavailable")
+                else -> throw IOException("offline")
+            }
         } catch (error: Exception) {
             UpdateCheck(current, error = when (error.message) {
                 "unavailable" -> "unavailable"

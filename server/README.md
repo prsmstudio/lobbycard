@@ -1,8 +1,9 @@
 # Lobbycard server
 
-Lobbycard server renders and serves 4K `COLOR` and `DARK` wallpapers for the
-Android TV app. It is currently at version **0.9.2**; version 1.0.0 is planned
-after Trakt, Simkl, and WeTrakr service approvals are confirmed.
+Lobbycard server **1.0.0** renders and serves 4K `COLOR` and `DARK` wallpapers
+for the Android TV app. The TV’s in-app updater only updates the APK.
+To upgrade the server, change the image tag, pull the image and redeploy
+the stack with your existing mounts and `.env`.
 
 ## Install with Docker
 
@@ -17,14 +18,14 @@ Requirements:
 ### Published image (TrueNAS / Dockge / Portainer)
 
 Images are published to GitHub Container Registry as
-`ghcr.io/prsmstudio/lobbycard:0.9.2` (tags are also published for `v*`
+`ghcr.io/prsmstudio/lobbycard:1.0.0` (tags are also published for `v*`
 releases). Pull the image instead of using `build: .` when the compose file is
 not next to this repository's `server/Dockerfile`:
 
 ```yaml
 services:
   lobbycard:
-    image: ghcr.io/prsmstudio/lobbycard:0.9.2
+    image: ghcr.io/prsmstudio/lobbycard:1.0.0
     container_name: lobbycard
     ports:
       - "5000:5000"

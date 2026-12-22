@@ -1667,6 +1667,68 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun downloadUpdate(apk: UpdateApk) {
+        val dialog = Menu("Lobbycard v${apk.version}")
+        val status = label("Downloading from GitHub…", 14, muted)
+        val action = button("Install update").apply { visibility = View.GONE }
+        val cancel = button("Cancel")
+        dialog.panel.put(status, 74, 6)
+        dialog.pin(action, 46, 6)
+        dialog.pin(cancel, 46, 6)
+        cancel.setOnClickListener { dialog.dismiss() }
+        val call = ApkUpdate.request(apk)
+        dialog.setOnDismissListener { call.cancel() }
+        dialog.open(cancel, 440)
+        val app = applicationContext
+        fun active() = !isDestroyed && !isFinishing && dialog.isShowing
+        Thread({
+            val result = runCatching {
+                ApkUpdate.download(app, apk, call) { percent ->
+                    runOnUiThread {
+                        if (active()) status.text = if (percent == 100) getString(R.string.update_verifying)
+                            else getString(R.string.update_progress, percent)
+                    }
+                }
+            }
+            runOnUiThread {
+                if (!active()) return@runOnUiThread
+                action.visibility = View.VISIBLE
+                cancel.setText(R.string.update_close)
+                val file = result.getOrNull()
+                if (file == null) {
+                    status.setText(if (result.exceptionOrNull() is IllegalArgumentException)
+                        R.string.update_mismatch else R.string.update_failed)
+                    action.setText(R.string.update_retry)
+                    action.setOnClickListener {
+                        dialog.dismiss()
+                        downloadUpdate(apk)
+                    }
+                } else {
+                    status.text = getString(R.string.update_verified, apk.version)
+                    action.setOnClickListener {
+                        try {
+                            if (!packageManager.canRequestPackageInstalls()) {
+                                status.setText(R.string.update_permission)
+                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    android.net.Uri.parse("package:$packageName")))
+                            } else if (!file.exists()) {
+                                dialog.dismiss()
+                                downloadUpdate(apk)
+                            } else {
+                                startActivity(ApkUpdate.installer(this, file))
+                            }
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            status.setText(R.string.update_unsupported)
+                        } catch (_: SecurityException) {
+                            status.setText(R.string.update_blocked)
+                        }
+                    }
+                }
+                action.requestFocus()
+            }
+        }, "lobbycard-apk").start()
+    }
+
     private fun aboutMenu() {
         val dialog = Menu("About")
         val panel = dialog.panel
@@ -1751,6 +1813,8 @@ class SettingsActivity : Activity() {
 
         val updates = linkRow("Check for updates") { }
         panel.put(updates, 42, 8)
+        val download = button("").apply { visibility = View.GONE }
+        panel.put(download, 42, 4)
         val credits = navigation().apply {
             text = "Credits & licenses"
             icons(R.drawable.info, R.drawable.arrow_right)
@@ -1779,6 +1843,14 @@ class SettingsActivity : Activity() {
                 if (available) orange else null)
             version.text = UpdateChecker.statusLine(result)
             updates.contentDescription = UpdateChecker.statusLine(result)
+            val apk = result.apk
+            if (apk != null && !BuildConfig.DEBUG) {
+                download.text = getString(R.string.update_download, apk.version)
+                download.visibility = View.VISIBLE
+                download.setOnClickListener { downloadUpdate(apk) }
+            } else {
+                download.visibility = View.GONE
+            }
         }
         fun check(announce: Boolean) {
             if (checking) {
@@ -1786,6 +1858,7 @@ class SettingsActivity : Activity() {
                 return
             }
             checking = true
+            download.visibility = View.GONE
             updates.isEnabled = false
             badge.text = "Checking for updates…"
             badge.setTextColor(white)
@@ -1796,9 +1869,11 @@ class SettingsActivity : Activity() {
                 if (isDestroyed || !dialog.isShowing) return@refresh
                 updates.isEnabled = true
                 render(result)
+                if (download.visibility == View.VISIBLE && (announce || done.hasFocus())) download.requestFocus()
                 if (announce) toast(when {
                     result.available && result.latest != null ->
-                        "Lobbycard v${result.latest} is available. Scan the GitHub QR code with your phone."
+                        if (BuildConfig.DEBUG) "Release APKs can’t update Lobbycard Test."
+                        else "Select Download & install to update Lobbycard."
                     result.latest != null -> "Lobbycard ${result.current} is up to date."
                     result.error == "unavailable" -> "Update check unavailable right now."
                     result.error == "rate limited" -> "GitHub is rate limiting update checks. Try again later."
@@ -1811,7 +1886,7 @@ class SettingsActivity : Activity() {
             val current = lastResult
             toast(when {
                 current?.available == true && current.latest != null ->
-                    "Lobbycard v${current.latest} is available. Scan the GitHub QR code with your phone."
+                    "Lobbycard v${current.latest} is available. Release notes are on GitHub."
                 current?.latest != null -> "You’re using the latest Lobbycard version."
                 else -> "Release notes are on GitHub. Scan the QR code with your phone."
             })
@@ -2142,12 +2217,11 @@ class SettingsActivity : Activity() {
         left.put(about, 38, 6)
         about.setOnClickListener { aboutMenu() }
 
-        val updateBanner = label("", 12, orange).apply {
+        val updateBanner = button("").apply {
+            textSize = 12f
             gravity = Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0)
-            background = roundedBox(Color.rgb(62, 36, 22), 14, orange)
-            isFocusable = false
-            isClickable = false
+            setOnClickListener { aboutMenu() }
         }
         val updateBannerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

@@ -1,0 +1,13 @@
+<resources>
+    <string name="update_download">Download &amp; install v%1$s</string>
+    <string name="update_progress">Downloading from GitHub… %1$d%%</string>
+    <string name="update_verifying">Verifying update…</string>
+    <string name="update_verified">Verified v%1$s. Confirm the update in Android’s installer.</string>
+    <string name="update_close">Close</string>
+    <string name="update_retry">Retry download</string>
+    <string name="update_permission">Allow installs from Lobbycard, then return and select Install update.</string>
+    <string name="update_unsupported">This TV can’t open the installer or its settings. Install the APK manually from GitHub.</string>
+    <string name="update_blocked">Android blocked installation. Check your TV’s security settings.</string>
+    <string name="update_mismatch">Update verification failed. Nothing was installed.</string>
+    <string name="update_failed">Download failed. Check your connection and available storage.</string>
+</resources>

@@ -2,11 +2,15 @@
 
 Lobbycard turns movies and TV shows into rotating wallpapers for **Projectivy Launcher on Android TV**. Each wallpaper pairs artwork with details like the title, runtime and ratings when available. Choose `COLOR` or `DARK` and generate wallpapers on your TV or a self-hosted Docker server.
 
+[**Download Lobbycard 1.0.0 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v1.0.0/lobbycard-1.0.0.apk) · [Release notes](https://github.com/prsmstudio/lobbycard/releases/tag/v1.0.0) · [Docker setup](server/README.md)
+
 ![Android TV home screen with Lobbycard’s The Godfather wallpaper behind the app row](docs/godfather-lobbycard.jpg)
 
-**Current version: 0.9.2.** This is the pre-1.0 release. Lobbycard 1.0.0 is planned after service approvals for Trakt, Simkl, and WeTrakr are confirmed. Public TMDB, MDBList, Letterboxd feeds, and local rendering work today; account sign-in integrations should be treated as test builds until 1.0.0.
+**Upgrading from 0.9.x?** Install the signed 1.0.0 APK over your existing release to keep your settings. This is the first version with in-app updates. For future releases, select the update banner or open **About → Check for updates** on the TV.
 
 ## Quick start
+
+You’ll need Android TV 8.0 or later and **Projectivy Launcher Premium** for wallpaper rotation.
 
 | Setup | What you need |
 | --- | --- |
@@ -17,43 +21,29 @@ Get a key from [TMDB account settings](https://www.themoviedb.org/settings/api).
 
 ## Install
 
-### Option 1: Android TV app
+### Android TV app
 
-Requires Android TV 8.0 or later. The app can render wallpapers locally in Standalone mode, or connect to the Docker server below.
+1. Download [lobbycard-1.0.0.apk](https://github.com/prsmstudio/lobbycard/releases/download/v1.0.0/lobbycard-1.0.0.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
+2. Open **Lobbycard → Manage accounts → TMDB** and enter your API key or read token.
+3. Choose **Mode → Standalone** or [connect to your server](#connect-the-tv-to-the-docker-server). Under **Library**, select a source such as TMDB Trending, choose `COLOR` or `DARK`, and generate your first batch.
+4. Select **Lobbycard** as the wallpaper provider in Projectivy Launcher Premium.
 
-Download the signed release APK from [GitHub Releases](https://github.com/prsmstudio/lobbycard/releases/latest) (`lobbycard-0.9.2.apk`). Enable developer options and network ADB on the TV, then connect and install:
+For Trakt, Simkl, WeTrakr or Plex, open **Manage accounts**, choose the service and scan its QR code. Approve the connection on your phone. The official APK includes the public client IDs for Trakt, Simkl and WeTrakr.
+
+**Optional ADB install:** Enable network debugging on the TV, then run:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-0.9.2.apk
+adb install -r lobbycard-1.0.0.apk
 ```
 
-If an older debug build is installed, uninstall it first because debug and release APKs use different signing keys:
+### Update on the TV
 
-```sh
-adb uninstall tv.lobbycard
-adb install lobbycard-0.9.2.apk
-```
+When a new release is available, select **Download & install**. Lobbycard checks the APK’s size, SHA-256 digest, package name, version and signing certificate. Select **Install update** and confirm in Android’s installer. If prompted, allow installs from Lobbycard, return to the app and select **Install update** again.
 
-If you do not have ADB, download the APK on the TV with a file downloader, allow installing unknown apps for that app, and open the downloaded file. Release and debug builds can coexist: debug builds install as **Lobbycard Test** (`tv.lobbycard.test`).
+See the [Android guide](android/README.md) for source builds and **Lobbycard Test**, which installs separately.
 
-Alternatively, build from source. Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0.
-
-```sh
-git clone https://github.com/prsmstudio/lobbycard.git
-cd lobbycard/android
-export JAVA_HOME=/path/to/jdk-17
-export ANDROID_HOME=/path/to/Android/Sdk
-./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-The debug APK installs as **Lobbycard Test** (`tv.lobbycard.test`) with its own
-Projectivy plugin UUID, so it can coexist with the release APK. Open the app on
-the TV. For Projectivy Launcher wallpaper integration, choose the app under
-Projectivy's wallpaper provider settings (Projectivy Premium).
-
-### Option 2: Docker server
+### Optional Docker server
 
 Requirements: Docker Engine and the Docker Compose plugin on a host on your LAN.
 
@@ -64,7 +54,7 @@ Use the GitHub Container Registry image when the compose file is not inside the 
 ```yaml
 services:
   lobbycard:
-    image: ghcr.io/prsmstudio/lobbycard:0.9.2
+    image: ghcr.io/prsmstudio/lobbycard:1.0.0
     container_name: lobbycard
     ports:
       - "5003:5000"
@@ -136,14 +126,14 @@ Choose **Mode → Standalone** on the TV. Open **Manage accounts → TMDB** and 
 - **Letterboxd lists**: Six curated official lists plus My lists with custom list URLs and a built-in phone manager reached by scanning a QR code on the local network.
 - **Per-list media choice**: Movies, TV series, or Both (with Mini Series for Letterboxd).
 - **TV-friendly UI**: D-pad controls, rounded menu cards with scrollable options and pinned actions, and QR-based account pairing.
-- **Privacy-minded credentials**: Standalone credentials are stored encrypted with Android Keystore and excluded from backups. No API keys are bundled in the APK.
+- **Credentials**: The TV encrypts your credentials using Android Keystore and excludes them from backups. The APK contains no user credentials or client secrets.
 - **Rotation**: Projectivy controls wallpaper display; Lobbycard can refresh its title pool on a schedule and reuse cached wallpapers during outages.
 
 ## Repository layout
 
 - [`android/`](android/README.md) — Kotlin Android TV app and Projectivy wallpaper provider plugin.
 - [`server/`](server/README.md) — Python/Flask server for rendering and serving 4K wallpapers, Docker-ready.
-- [`server/auth/`](server/auth/README.md) — Optional activation broker for Trakt and Simkl phone sign-in.
+- [`server/auth/`](server/auth/README.md) — Optional activation broker for custom builds. The official APK pairs directly with providers.
 
 ## Configuration
 
@@ -164,7 +154,7 @@ cd android
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 
 # Server
-cd server
+cd ../server
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt

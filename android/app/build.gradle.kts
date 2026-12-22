@@ -76,6 +76,7 @@ android {
 
 dependencies {
     implementation(project(":api"))
+    implementation(libs.androidx.core)
     implementation(libs.okhttp)
     implementation("com.google.zxing:core:3.5.3")
     testImplementation(libs.junit)
