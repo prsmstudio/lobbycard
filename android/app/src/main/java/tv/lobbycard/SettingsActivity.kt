@@ -1023,6 +1023,7 @@ class SettingsActivity : Activity() {
                                 onBack: (() -> Unit)? = null) {
         val source = sourceFor(provider)
         val canPair = BuildConfig.AUTH_ORIGIN.isNotEmpty() ||
+            (provider == "Trakt" && BuildConfig.TRAKT_CLIENT_ID.isNotEmpty()) ||
             (provider == "Simkl" && BuildConfig.SIMKL_CLIENT_ID.isNotEmpty())
         if (!saved && canPair) {
             pair(provider, done, onBack)
@@ -1123,9 +1124,41 @@ class SettingsActivity : Activity() {
         menu.open(connect, 480)
     }
 
+    private inner class PairingPanel(private val menu: Menu, address: String = "") {
+        private val tile = 146
+        private val side = dp(tile)
+        val qr = qrImage(side)
+        val url = label(address, 16)
+        val code = label("", 26, orange)
+        val message = label("Requesting a code…", 14, muted)
+        val retry = button("Get a new code").apply { visibility = View.GONE }
+        val cancel = button("Cancel")
+        val row = LinearLayout(this@SettingsActivity)
+
+        init {
+            val details = CinemaColumn(this@SettingsActivity)
+            details.put(label("Scan with your phone or visit", 14, muted), 26)
+            details.put(url, 28)
+            details.put(label("Enter this code and approve", 14, muted), 26, 10)
+            details.put(code, 44)
+            row.addView(qr, LinearLayout.LayoutParams(side, side))
+            row.addView(details, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(22) })
+            menu.panel.put(row, tile, 12)
+            menu.panel.put(message, 48, 8)
+            menu.pin(retry, 46, 6)
+            menu.pin(cancel, 46, 6)
+            cancel.setOnClickListener { menu.goBack() }
+        }
+
+        fun bitmap(link: String) = qrBitmap(link, side)
+        fun open(initial: View = cancel) =
+            menu.open(initial, 474, (resources.displayMetrics.heightPixels * 0.78).toInt())
+    }
+
     private fun wetrakrConnect(done: (String) -> Unit, onBack: (() -> Unit)? = null) {
         val api = WeTrakrApi()
         val menu = Menu("Connect to WeTrakr")
+        val embedded = BuildConfig.WETRAKR_CLIENT_ID
         menu.onBack = onBack
         menu.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val panel = menu.panel
@@ -1141,33 +1174,21 @@ class SettingsActivity : Activity() {
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             isSaveEnabled = false
             Cinema.field(this)
-            panel.put(this, 44, 10)
+            if (embedded.isEmpty()) panel.put(this, 44, 10)
         }
-        panel.put(label(
+        if (embedded.isEmpty()) panel.put(label(
             "Create an app in WeTrakr (Settings → API) to get a client ID. This TV then shows a code to approve.",
             12, muted).apply { maxLines = 2 }, 34)
-        val connect = button("Get device code")
-        panel.put(connect, 44, 8)
-        val side = dp(118)
-        val qr = qrImage(side)
-        val codeDetails = CinemaColumn(this)
-        val url = label("", 15)
-        val code = label("", 26, orange)
-        codeDetails.put(label("Scan with your phone or visit", 13, muted), 24)
-        codeDetails.put(url, 26)
-        codeDetails.put(code, 38, 4)
-        val codeBox = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-            addView(qr, LinearLayout.LayoutParams(side, side))
-            addView(codeDetails, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(18) })
+        val ui = PairingPanel(menu)
+        val connect = ui.retry
+        val message = ui.message
+        val cancel = ui.cancel
+        if (embedded.isEmpty()) {
+            ui.row.visibility = View.GONE
+            message.text = "Enter your WeTrakr app client ID to begin."
+            connect.text = "Get device code"
+            connect.visibility = View.VISIBLE
         }
-        panel.put(codeBox, 118, 8)
-        val message = label("Enter your WeTrakr app client ID to begin.", 12, muted)
-        val cancel = button("Cancel")
-        menu.pin(message, 46, 6)
-        menu.pin(cancel, 46, 6)
         var active = true
         var device: WeTrakrDevice? = null
         var deadline = 0L
@@ -1175,11 +1196,11 @@ class SettingsActivity : Activity() {
         fun failed(error: Throwable) {
             if (!active || isDestroyed) return
             device = null
-            codeBox.visibility = View.GONE
-            qr.setImageDrawable(null)
-            code.text = ""
+            ui.qr.setImageDrawable(null)
+            ui.code.text = ""
             client.isEnabled = true
             connect.isEnabled = true
+            connect.visibility = View.VISIBLE
             connect.text = "Get a new code"
             message.text = if (error is SourceError && !error.message.isNullOrBlank()) error.message
                 else "Couldn’t connect to WeTrakr. Check the client ID and network."
@@ -1217,7 +1238,7 @@ class SettingsActivity : Activity() {
             val current = device ?: return@Runnable
             if (SystemClock.elapsedRealtime() >= deadline)
                 return@Runnable failed(SourceError("Code expired. Get a new code."))
-            val clientId = client.text.toString().trim()
+            val clientId = embedded.ifEmpty { client.text.toString().trim() }
             Wallpapers.worker.execute {
                 val result = runCatching { api.pollDevice(clientId, current) }
                 runOnUiThread {
@@ -1233,7 +1254,7 @@ class SettingsActivity : Activity() {
             message.removeCallbacks(poll)
         }
         connect.setOnClickListener {
-            val clientId = client.text.toString().trim()
+            val clientId = embedded.ifEmpty { client.text.toString().trim() }
             if (clientId.isBlank()) {
                 message.text = "Enter your WeTrakr app client ID first."
                 client.requestFocus()
@@ -1245,36 +1266,36 @@ class SettingsActivity : Activity() {
                 return@setOnClickListener
             }
             device = null
-            codeBox.visibility = View.GONE
-            qr.setImageDrawable(null)
-            code.text = ""
+            ui.row.visibility = View.VISIBLE
+            ui.qr.setImageDrawable(null)
+            ui.code.text = ""
             client.isEnabled = false
             connect.isEnabled = false
-            message.text = "Requesting a device code…"
+            connect.visibility = View.GONE
+            cancel.requestFocus()
+            message.text = "Requesting a code…"
             Wallpapers.worker.execute {
                 val result = runCatching {
                     val started = api.startDevice(clientId)
                     val scan = if (started.verificationUrl.startsWith("https://wetrakr.com/activate"))
                         "${started.verificationUrl}?code=${started.userCode}" else started.verificationUrl
-                    started to qrBitmap(scan, side)
+                    started to ui.bitmap(scan)
                 }
                 runOnUiThread {
                     if (!active || isDestroyed || !menu.isShowing) return@runOnUiThread
                     result.onSuccess { (started, bitmap) ->
                         device = started
                         deadline = SystemClock.elapsedRealtime() + started.lifetime * 1000L
-                        qr.setImageBitmap(bitmap)
-                        url.text = started.verificationUrl.removePrefix("https://")
-                        code.text = started.userCode
-                        codeBox.visibility = View.VISIBLE
-                        connect.text = "Get a new code"
+                        ui.qr.setImageBitmap(bitmap)
+                        ui.url.text = started.verificationUrl.removePrefix("https://")
+                        ui.code.text = started.userCode
                         waitFor()
                     }.onFailure(::failed)
                 }
             }
         }
-        cancel.setOnClickListener { menu.goBack() }
-        menu.open(client, 480, (resources.displayMetrics.heightPixels * 0.86).toInt())
+        ui.open(if (embedded.isEmpty()) client else cancel)
+        if (embedded.isNotEmpty()) connect.performClick()
     }
 
     private fun pair(provider: String, done: (String) -> Unit, onBack: (() -> Unit)? = null,
@@ -1284,28 +1305,14 @@ class SettingsActivity : Activity() {
         val menu = Menu("Connect to $provider")
         menu.onBack = onBack
         menu.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        val qr = qrImage(dp(146))
-        val details = CinemaColumn(this)
-        val url = label("", 16)
-        val code = label("", 26, orange)
-        val message = label("Requesting a code…", 14, muted)
-        details.put(label("Scan with your phone or visit", 14, muted), 26)
-        details.put(url, 28)
-        details.put(label("Enter this code and approve", 14, muted), 26, 10)
-        details.put(code, 44)
-        menu.panel.put(LinearLayout(this).apply {
-            addView(qr, LinearLayout.LayoutParams(dp(146), dp(146)))
-            addView(details, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(22) })
-        }, 146, 12)
-        menu.panel.put(message, 48, 8)
-        val retry = button("Get a new code").apply { visibility = View.GONE }
-        val cancel = button("Cancel")
-        menu.pin(retry, 46, 6)
-        menu.pin(cancel, 46, 6)
+        val ui = PairingPanel(menu)
+        val message = ui.message
+        val retry = ui.retry
+        val cancel = ui.cancel
         var active = true
         fun failed(error: Throwable) {
-            code.text = ""
-            qr.setImageDrawable(null)
+            ui.code.text = ""
+            ui.qr.setImageDrawable(null)
             message.text = if (error is SourceError) error.message else "Couldn’t connect. Check your network and try again."
             retry.visibility = View.VISIBLE
             retry.requestFocus()
@@ -1334,14 +1341,13 @@ class SettingsActivity : Activity() {
         menu.setOnDismissListener {
             active = false
             message.removeCallbacks(poll)
-            code.text = ""
+            ui.code.text = ""
         }
         retry.setOnClickListener {
             menu.onBack = null
             menu.dismiss()
             pair(provider, done, onBack, clientId)
         }
-        cancel.setOnClickListener { menu.goBack() }
         var session: Pairing? = null
         var deadline = 0L
         fun waitFor(pair: Pairing) {
@@ -1362,23 +1368,20 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        menu.open(cancel, 474, (resources.displayMetrics.heightPixels * 0.78).toInt())
+        ui.open()
         Wallpapers.worker.execute {
             val result = runCatching {
                 val started = api.start(provider == "Trakt", clientId)
-                val side = dp(146)
-                started to Bitmap.createBitmap(
-                    started.qrPixels(side, Pairing.qrDark, Pairing.qrTile),
-                    side, side, Bitmap.Config.ARGB_8888)
+                started to ui.bitmap(started.url)
             }
             runOnUiThread {
                 if (!active || isDestroyed || !menu.isShowing) return@runOnUiThread
                 result.onSuccess { (started, bitmap) ->
                     session = started
                     deadline = SystemClock.elapsedRealtime() + started.lifetime * 1000L
-                    qr.setImageBitmap(bitmap)
-                    url.text = started.display.removePrefix("https://")
-                    code.text = started.code
+                    ui.qr.setImageBitmap(bitmap)
+                    ui.url.text = started.display.removePrefix("https://")
+                    ui.code.text = started.code
                     waitFor(started)
                 }.onFailure(::failed)
             }
@@ -1443,33 +1446,14 @@ class SettingsActivity : Activity() {
         val menu = Menu("Connect to Plex")
         menu.onBack = onBack
         menu.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        val qr = qrImage(dp(146))
-        val details = CinemaColumn(this)
-        val url = label("plex.tv/link", 16)
-        val code = label("", 32, orange).apply {
-            isSingleLine = true
-            maxLines = 1
-            letterSpacing = 0.08f
-            setTextIsSelectable(false)
-        }
-        val message = label("Requesting a code…", 14, muted)
-        details.put(label("Scan with your phone or visit", 14, muted), 26)
-        details.put(url, 28)
-        details.put(label("Enter this code and approve", 14, muted), 26, 10)
-        details.put(code, 46)
-        menu.panel.put(LinearLayout(this).apply {
-            addView(qr, LinearLayout.LayoutParams(dp(146), dp(146)))
-            addView(details, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(22) })
-        }, 146, 12)
-        menu.panel.put(message, 48, 8)
-        val retry = button("Get a new code").apply { visibility = View.GONE }
-        val cancel = button("Cancel")
-        menu.pin(retry, 46, 6)
-        menu.pin(cancel, 46, 6)
+        val ui = PairingPanel(menu, "plex.tv/link")
+        val message = ui.message
+        val retry = ui.retry
+        val cancel = ui.cancel
         var active = true
         fun failed(error: Throwable) {
-            code.text = ""
-            qr.setImageDrawable(null)
+            ui.code.text = ""
+            ui.qr.setImageDrawable(null)
             message.text = if (error is SourceError) error.message else "Couldn’t connect. Check your network and try again."
             retry.visibility = View.VISIBLE
             retry.requestFocus()
@@ -1494,8 +1478,8 @@ class SettingsActivity : Activity() {
                         menu.setCancelable(true)
                         cancel.isEnabled = true
                         retry.isEnabled = true
-                        code.text = ""
-                        qr.setImageDrawable(null)
+                        ui.code.text = ""
+                        ui.qr.setImageDrawable(null)
                         message.text = if (it is SourceError) it.message
                             else "Couldn’t find your Plex server. Check your network and try again."
                         retry.visibility = View.VISIBLE
@@ -1508,14 +1492,13 @@ class SettingsActivity : Activity() {
         menu.setOnDismissListener {
             active = false
             message.removeCallbacks(poll)
-            code.text = ""
+            ui.code.text = ""
         }
         retry.setOnClickListener {
             menu.onBack = null
             menu.dismiss()
             pairPlex(done, onBack)
         }
-        cancel.setOnClickListener { menu.goBack() }
         var pin: PlexPin? = null
         var deadline = 0L
         fun waitFor(status: String = "") {
@@ -1543,23 +1526,19 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        menu.open(cancel, 474, (resources.displayMetrics.heightPixels * 0.78).toInt())
+        ui.open()
         Wallpapers.worker.execute {
             val result = runCatching {
                 val started = api.startPin(clientId)
-                val side = dp(146)
-                val qrPair = Pairing(started.code, started.url, "", clientId, 600, 3)
-                started to Bitmap.createBitmap(
-                    qrPair.qrPixels(side, Pairing.qrDark, Pairing.qrTile),
-                    side, side, Bitmap.Config.ARGB_8888)
+                started to ui.bitmap(started.url)
             }
             runOnUiThread {
                 if (!active || isDestroyed || !menu.isShowing) return@runOnUiThread
                 result.onSuccess { (started, bitmap) ->
                     pin = started
                     deadline = SystemClock.elapsedRealtime() + 600_000L
-                    qr.setImageBitmap(bitmap)
-                    code.text = started.code
+                    ui.qr.setImageBitmap(bitmap)
+                    ui.code.text = started.code
                     waitFor()
                 }.onFailure(::failed)
             }

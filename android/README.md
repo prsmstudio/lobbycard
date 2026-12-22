@@ -135,9 +135,8 @@ the service may still require renewed access.
 - **TMDB:** Weekly trending, Popular, Top rated, In cinemas and Upcoming. These
   lists use the TMDB key or read token and work with Movies, TV series or Both.
 - **Trakt:** Trending, Popular, In cinemas, Top rated and Upcoming are public
-  lists that work without connecting an account. Builds with an activation host
-  fetch the public Trakt client ID from it; otherwise a saved Trakt client ID is
-  used. Watchlist, Favorites and History need an account and are greyed out until
+  lists that work with a saved, embedded or broker-provided public client ID.
+  Watchlist, Favorites and History need an account and are greyed out until
   one is connected. A paired account uses the authenticated user's private lists
   and renews tokens before expiry when fetching titles. Lobbycard requests up to
   100 entries. Older public username accounts continue working until you reconnect.
@@ -152,8 +151,8 @@ the service may still require renewed access.
 - **MDBList:** Set an MDBList API key as its own account. The key supplies
   ratings and the Watchlist and Watched history lists. Items missing a TMDB ID
   are resolved from their IMDb or TVDB ID.
-- **WeTrakr:** Create an app in WeTrakr (Settings → API) and enter its client ID
-  under Manage accounts → WeTrakr. Scan the shown device QR code or open the
+- **WeTrakr:** Open Manage accounts → WeTrakr. Builds without an embedded ID
+  first ask for an app client ID from WeTrakr (Settings → API). Scan the QR code or open the
   activation URL and approve the code. Trending and Popular need the app key;
   Watching, Waiting, Plan to Watch and Watched history also need the signed-in
   account, whose refresh tokens rotate automatically.
@@ -198,12 +197,12 @@ Request another code if it expires. Reconnecting replaces local access only
 after approval. Disconnect removes local access; revoke Lobbycard on the
 provider's website to invalidate its session.
 
-The QR contains only the official provider verification page. Trakt tokens pass
-through the Lobbycard activation host during pairing and renewal. The TV
-retrieves the public Trakt and Simkl application IDs from that host, then pairs
-directly with Simkl AUTH V2 (the Simkl QR prefills the code, and the TV polls
-Simkl directly). Both providers send lists directly to the TV. The wallpaper
-server is separate.
+For direct pairing, set the public IDs in the build environment as
+`LOBBYCARD_TRAKT_CLIENT_ID` and `LOBBYCARD_WETRAKR_CLIENT_ID`. The TV pairs
+and renews directly with each provider. The Trakt QR opens the verification
+page; enter the code shown on the TV. The Simkl AUTH V2 QR prefills the code.
+Without an embedded Trakt ID, builds configured with an activation host use
+that host for Trakt pairing and renewal. The wallpaper server is separate.
 
 Developers: see [activation deployment](../server/auth/README.md). The public
 Simkl AUTH V2 Client ID is embedded with `lobbycardSimklClientId` in

@@ -30,9 +30,11 @@ internal class Pairing(val code: String, val url: String, val ticket: String, va
 
 internal class Activation(private val origin: String = BuildConfig.AUTH_ORIGIN,
                           private val embeddedSimklClient: String = BuildConfig.SIMKL_CLIENT_ID,
+                          private val embeddedTraktClient: String = BuildConfig.TRAKT_CLIENT_ID,
                           private val send: (Request) -> Pair<Int, JSONObject> = ::exchange) {
     companion object {
         const val simklIssuer = "simkl"
+        private const val traktIssuer = "https://auth.trakt.tv"
         private val http = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
             .callTimeout(15, TimeUnit.SECONDS).build()
 
@@ -133,6 +135,42 @@ internal class Activation(private val origin: String = BuildConfig.AUTH_ORIGIN,
             expires = System.currentTimeMillis() / 1000 + age, issuer = simklIssuer)
     }
 
+    private fun traktRequest(path: String, client: String, payload: JSONObject = JSONObject()): Request =
+        Request.Builder().url("$traktIssuer/oauth/$path")
+            .header("User-Agent", "Lobbycard/${BuildConfig.VERSION_NAME}")
+            .post(payload.put("client_id", client).toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+    private fun traktStart(): Pairing {
+        val body = call(traktRequest("device/code", embeddedTraktClient))
+        val page = body.optString("verification_url")
+        val code = body.optString("user_code")
+        val device = body.optString("device_code")
+        val lifetime = body.optInt("expires_in")
+        val interval = body.optInt("interval")
+        if (page !in setOf("$traktIssuer/activate", "https://trakt.tv/activate") ||
+            !code.matches(Regex("[A-Za-z0-9-]{4,16}")) || body.isNull("device_code") ||
+            device.isBlank() || lifetime !in 5..1800 || interval !in 1 until lifetime)
+            throw SourceError("Invalid Trakt activation response.")
+        return Pairing(code, page, device, embeddedTraktClient, lifetime, interval)
+    }
+
+    private fun traktPoll(pair: Pairing): Account? {
+        val (status, body) = send(traktRequest("device/token", pair.client, JSONObject().put("code", pair.ticket)))
+        return when (status) {
+            200 -> tokens(body, pair.client)
+            400 -> if (body.optString("error") in listOf("", "authorization_pending")) null
+                else throw SourceError("Trakt rejected this code.")
+            429 -> {
+                pair.interval = (pair.interval + 5).coerceAtMost(pair.lifetime)
+                null
+            }
+            403, 418 -> throw SourceError("Trakt authorization declined.")
+            404, 409, 410 -> throw SourceError("Code expired or already used. Request a new one.")
+            else -> throw SourceError("Couldn’t check Trakt approval. Try again later.")
+        }
+    }
+
     fun publicClient(trakt: Boolean): String {
         val client = broker(if (trakt) "trakt" else "simkl").getString("client_id")
         require(client.matches(Regex("[A-Za-z0-9_-]{4,128}"))) { "Invalid public client ID" }
@@ -150,6 +188,7 @@ internal class Activation(private val origin: String = BuildConfig.AUTH_ORIGIN,
                 ?: throw SourceError("Simkl isn’t configured in this build.")
             return simklStart(client)
         }
+        if (embeddedTraktClient.isNotBlank()) return traktStart()
         val body = broker("trakt/start", JSONObject())
         val code = body.getString("user_code")
         require(code.matches(Regex("[A-Za-z0-9-]{4,16}")))
@@ -181,20 +220,22 @@ internal class Activation(private val origin: String = BuildConfig.AUTH_ORIGIN,
 
     fun poll(pair: Pairing): Account? {
         if (pair.simkl) return simklPoll(pair)
+        if (pair.client.isNotEmpty()) return traktPoll(pair)
         val body = broker("trakt/poll", JSONObject().put("ticket", pair.ticket))
         if (!body.optBoolean("pending")) return tokens(body)
         pair.interval = body.getInt("interval").coerceIn(1, pair.lifetime)
         return null
     }
 
-    private fun tokens(body: JSONObject): Account {
-        val age = body.getLong("expires_in")
-        val client = body.getString("client_id")
-        val access = body.getString("access_token")
-        val refresh = body.getString("refresh_token")
-        require(client.isNotBlank() && access.isNotBlank() && refresh.isNotBlank() && age in 1..315360000L)
+    private fun tokens(body: JSONObject, directClient: String? = null): Account {
+        val age = body.optLong("expires_in")
+        val client = directClient ?: body.optString("client_id")
+        val access = body.opt("access_token") as? String
+        val refresh = body.opt("refresh_token") as? String
+        if (client.isBlank() || access.isNullOrBlank() || refresh.isNullOrBlank() || age !in 1..315360000L)
+            throw SourceError("Invalid Trakt token response.")
         return Account(client, access, refresh = refresh, expires = System.currentTimeMillis() / 1000 + age,
-            issuer = origin)
+            issuer = if (directClient != null) traktIssuer else origin)
     }
 
     private fun simklRefresh(account: Account): Account {
@@ -216,7 +257,17 @@ internal class Activation(private val origin: String = BuildConfig.AUTH_ORIGIN,
             if (account.refresh.isEmpty()) throw SourceError("Please reconnect Simkl.")
             return simklRefresh(account)
         }
-        if (account.refresh.isEmpty() || account.expires > now + 120) return account
+        if (account.refresh.isEmpty() || (!force && account.expires > now + 120)) return account
+        if (account.issuer == traktIssuer) {
+            val (status, body) = send(traktRequest("token", account.client, JSONObject()
+                .put("grant_type", "refresh_token").put("refresh_token", account.refresh)
+                .put("redirect_uri", "urn:ietf:wg:oauth:2.0:oob")))
+            return when (status) {
+                200 -> tokens(body, account.client)
+                400, 401, 403 -> throw SourceError("Please reconnect Trakt.")
+                else -> throw SourceError("Couldn’t refresh Trakt. Try again later.")
+            }
+        }
         if (account.issuer != origin) throw SourceError("Reconnect Trakt to continue.")
         return tokens(broker("trakt/refresh", JSONObject().put("refresh_token", account.refresh)))
     }

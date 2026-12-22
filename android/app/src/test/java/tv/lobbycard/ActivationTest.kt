@@ -200,9 +200,73 @@ class ActivationTest {
         assertEquals(2, calls)
     }
 
+    private fun deviceReply(page: String = "https://auth.trakt.tv/activate") = JSONObject()
+        .put("verification_url", page).put("user_code", "ABCD1234").put("device_code", "opaque")
+        .put("expires_in", 600).put("interval", 6)
+
+    @Test fun directTraktPairingAndRenewalStayOnTrakt() {
+        var polls = 0
+        val api = Activation(host, embeddedTraktClient = "public") { req ->
+            assertEquals("https", req.url.scheme)
+            assertEquals("auth.trakt.tv", req.url.host)
+            assertEquals("POST", req.method)
+            assertNull(req.url.query)
+            val buffer = Buffer()
+            req.body!!.writeTo(buffer)
+            val data = JSONObject(buffer.readUtf8())
+            assertEquals("public", data.getString("client_id"))
+            assertFalse(data.has("client_secret"))
+            when (req.url.encodedPath) {
+                "/oauth/device/code" -> 200 to deviceReply()
+                "/oauth/device/token" -> {
+                    assertEquals("opaque", data.getString("code"))
+                    when (++polls) {
+                        1 -> 400 to JSONObject()
+                        2 -> 429 to JSONObject()
+                        else -> 200 to JSONObject().put("access_token", "first")
+                            .put("refresh_token", "rotate").put("expires_in", 30)
+                    }
+                }
+                "/oauth/token" -> {
+                    assertEquals("refresh_token", data.getString("grant_type"))
+                    assertEquals("rotate", data.getString("refresh_token"))
+                    200 to JSONObject().put("access_token", "second")
+                        .put("refresh_token", "next").put("expires_in", 604800)
+                }
+                else -> error("Unexpected endpoint")
+            }
+        }
+        val pair = api.start(true)
+        assertEquals("https://auth.trakt.tv/activate", decode(146, pair.qrPixels(146)))
+        assertNull(api.poll(pair))
+        assertNull(api.poll(pair))
+        assertEquals(11, pair.interval)
+        val account = api.poll(pair)!!
+        assertEquals("https://auth.trakt.tv", account.issuer)
+        val renewed = api.renew(account)
+        assertEquals("next", renewed.refresh)
+        assertEquals("second", renewed.access)
+        assertSame(renewed, api.renew(renewed))
+    }
+
+    @Test fun directTraktRejectsForeignPagesAndStopsOnTerminalResponses() {
+        val unsafe = Activation("", embeddedTraktClient = "public") {
+            200 to deviceReply("https://auth.trakt.tv.example.org/activate")
+        }
+        assertThrows(SourceError::class.java) { unsafe.start(true) }
+        for (status in listOf(200, 404, 409, 410, 418)) {
+            val api = Activation("", embeddedTraktClient = "public") {
+                if (it.url.encodedPath.endsWith("/code")) 200 to deviceReply()
+                else status to JSONObject()
+            }
+            val pair = api.start(true)
+            assertThrows(SourceError::class.java) { api.poll(pair) }
+        }
+    }
+
     @Test fun traktRotatesTokensAndUsesAuthenticatedUser() {
         var pending = true
-        val api = Activation(host) { req ->
+        val api = Activation(host, embeddedTraktClient = "") { req ->
             assertEquals("POST", req.method)
             assertNull(req.url.query)
             when {

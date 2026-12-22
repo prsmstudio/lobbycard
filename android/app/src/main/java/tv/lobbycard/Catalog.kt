@@ -291,7 +291,7 @@ internal fun letterboxdListTitle(html: String, fallback: String): String {
     }
 }
 
-internal class Catalog(private val keys: Credentials) {
+internal class Catalog(private var keys: Credentials) {
     companion object {
         private val client = OkHttpClient.Builder().followRedirects(false)
             .callTimeout(20, TimeUnit.SECONDS).build()
@@ -369,6 +369,7 @@ internal class Catalog(private val keys: Credentials) {
 
     private fun traktClient(c: Context): String {
         keys.trakt?.client?.trim()?.takeIf { it.matches(idPattern) }?.let { return it }
+        BuildConfig.TRAKT_CLIENT_ID.takeIf { it.isNotEmpty() }?.let { return it }
         val prefs = Wallpapers.prefs(c)
         prefs.getString("publicTraktClient", null)?.trim()?.takeIf { it.matches(idPattern) }?.let { return it }
         val id = runCatching { Activation().publicClient(true) }.getOrNull()?.trim()
@@ -423,13 +424,19 @@ internal class Catalog(private val keys: Credentials) {
         return pool.distinct()
     }
 
+    private fun saveRenewed(c: Context, source: Source, active: Account) {
+        val updated = Vault.load(c).replace(source, active)!!
+        Vault.save(c, updated)
+        keys = keys.replace(source, active)!!
+    }
+
     private fun activeAccount(c: Context, source: Source, account: Account): Account {
         val active = when {
             account.refresh.isEmpty() -> account
             account.issuer == "wetrakr" -> WeTrakrApi().renew(account)
             else -> Activation().renew(account)
         }
-        if (active !== account) Vault.save(c, keys.replace(source, active)!!)
+        if (active !== account) saveRenewed(c, source, active)
         return active
     }
 
@@ -463,7 +470,7 @@ internal class Catalog(private val keys: Credentials) {
         } catch (error: ProviderHttpError) {
             if (error.status != 401) throw error
             val renewed = Activation().renew(active, force = true)
-            Vault.save(c, keys.replace(source, renewed)!!)
+            saveRenewed(c, source, renewed)
             try {
                 fetch(renewed)
             } catch (retry: ProviderHttpError) {
