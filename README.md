@@ -1,8 +1,19 @@
 # Lobbycard
 
-Lobbycard is a wallpaper system for **Android TV** and **Projectivy Launcher**. It renders cinematic movie and TV wallpapers in `COLOR` and `DARK` themes, either directly on the TV in Standalone mode or through a self-hosted Docker server.
+Lobbycard turns movies and TV shows into rotating wallpapers for **Projectivy Launcher on Android TV**. Each wallpaper pairs artwork with details like the title, runtime and ratings when available. Choose `COLOR` or `DARK` and generate wallpapers on your TV or a self-hosted Docker server.
+
+![Android TV home screen with Lobbycard’s The Godfather wallpaper behind the app row](docs/godfather-lobbycard.jpg)
 
 **Current version: 0.9.1.** This is the pre-1.0 release. Lobbycard 1.0.0 is planned after service approvals for Trakt, Simkl, and WeTrakr are confirmed. Public TMDB, MDBList, Letterboxd feeds, and local rendering work today; account sign-in integrations should be treated as test builds until 1.0.0.
+
+## Quick start
+
+| Setup | What you need |
+| --- | --- |
+| **Standalone on the TV** | The signed release APK and a TMDB API key or read token. Rendering happens on the TV; no server required. |
+| **TV + Docker server** | The APK, a Docker host on the same LAN, a TMDB key in the server `.env`, and a TMDB key on the TV to browse and send titles. Optional: MDBList for ratings. |
+
+Get a key from [TMDB account settings](https://www.themoviedb.org/settings/api). Either the **API Read Access Token** (preferred) or the **API Key (v3 auth)** works. An optional MDBList key is available at [MDBList preferences](https://mdblist.com/preferences/). On the server, MDBList supplies rating badges; server-generated feeds (`TMDB trending`, Trakt, Simkl, Jellyfin) require at least two rating sources per title, while titles sent from the TV in Server mode render with TMDB alone.
 
 ## Install
 
@@ -24,6 +35,8 @@ adb uninstall tv.lobbycard
 adb install lobbycard-0.9.1.apk
 ```
 
+If you do not have ADB, download the APK on the TV with a file downloader, allow installing unknown apps for that app, and open the downloaded file. Release and debug builds can coexist: debug builds install as **Lobbycard Test** (`tv.lobbycard.test`).
+
 Alternatively, build from source. Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0.
 
 ```sh
@@ -44,9 +57,9 @@ Projectivy's wallpaper provider settings (Projectivy Premium).
 
 Requirements: Docker Engine and the Docker Compose plugin on a host on your LAN.
 
-#### Pull the published image (TrueNAS / Portainer)
+#### Pull the published image (TrueNAS / Dockge / Portainer)
 
-Use the GitHub Container Registry image when the compose file is not inside the repository checkout. Do not use `build: .` in TrueNAS's app editor; it looks for a `Dockerfile` in the TrueNAS compose directory. Set the `env_file` path to an absolute path (or use `environment:` variables):
+Use the GitHub Container Registry image when the compose file is not inside the repository checkout. Do not use `build: .` on TrueNAS or in Dockge; there is no `Dockerfile` next to the stack. Use absolute host paths for the bind mounts:
 
 ```yaml
 services:
@@ -59,13 +72,19 @@ services:
       - /mnt/storage/configs/lobbycard/output:/app/output
       - /mnt/storage/configs/lobbycard/data:/app/data
     env_file:
-      - /mnt/storage/configs/lobbycard/.env
+      - .env
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
 ```
 
-Create `/mnt/storage/configs/lobbycard/.env` from [`server/.env.example`](server/.env.example) and set `TMDB_BEARER_TOKEN` (or `TMDB_API_KEY`). Pushes to `main` and `v*` release tags publish `ghcr.io/prsmstudio/lobbycard`; see [`server/README.md`](server/README.md) for tag publishing and GHCR visibility notes.
+In **Dockge** on TrueNAS:
+
+1. Create a stack (for example `lobbycard`) and paste the YAML above. Keep `env_file: .env` relative to the stack folder; do not point `env_file` at an absolute host path inside Dockge.
+2. Open Dockge's **Environment** editor and paste the variables, at minimum `TMDB_BEARER_TOKEN=...` (or `TMDB_API_KEY=...`). Add `MDBLIST_API_KEY=...` for rating badges and server-generated feeds. Save it; Dockge writes `.env` next to the compose file. The stack has no working credentials if the Environment editor is left empty.
+3. Start the stack and open `http://<server-address>:5003/`. The example maps host port `5003` to container port `5000`; change `5003` if needed and use the same port on the TV. Check the API with `curl http://<server-address>:5003/api/themes/list`.
+
+The full list of variables is in [`server/.env.example`](server/.env.example). Never commit or share `.env`. Pushes to `main` and `v*` release tags publish `ghcr.io/prsmstudio/lobbycard`; see [`server/README.md`](server/README.md) for tag publishing and GHCR visibility notes.
 
 #### Build from source
 
@@ -99,10 +118,12 @@ The gallery, generation endpoint, and deletion controls have **no authentication
 
 1. Start the server and make sure the TV is on the same network.
 2. In Lobbycard, select **Mode** and switch to **Server**.
-3. Enter the server address and port, for example `192.168.1.20:5000`.
+3. Enter the server address and host port, for example `192.168.1.20:5003` for the TrueNAS example above or `192.168.1.20:5000` for the source-build Compose file.
 4. Set up TMDB on the TV under **Manage accounts**, choose a source, and select **Generate on server**.
 
-The TV sends the selected TMDB titles, theme, family filter, and source label to the server. The server renders the wallpapers independently, and the TV downloads finished images into its preview and Projectivy rotation. Account credentials and Jellyfin actions stay on the TV.
+Server mode needs TMDB configured in both places: on the TV to browse lists and send titles, and in the server `.env` to fetch artwork and metadata. The server renders the wallpapers independently, and the TV downloads finished images into its preview and Projectivy rotation. Account credentials and Jellyfin actions stay on the TV.
+
+If the server log ends with `Done — 0 wallpapers`, check the startup `[Sources]` counts and the skipped-title lines: an empty feed usually means the server TMDB key is missing or invalid, while `Not enough ratings` means a server-generated feed needs `MDBLIST_API_KEY` (titles sent by the TV in Server mode do not). In Dockge, confirm the **Environment** editor has values and restart the stack. See [Troubleshooting](server/README.md#troubleshooting) for more.
 
 ### Standalone mode (no server)
 
@@ -128,9 +149,9 @@ Choose **Mode → Standalone** on the TV. Open **Manage accounts → TMDB** and 
 
 The server is configured in `server/.env`; start from [`server/.env.example`](server/.env.example). At minimum set either `TMDB_BEARER_TOKEN` or `TMDB_API_KEY`. Optional feeds include:
 
-- `MDBLIST_API_KEY` for ratings and lists.
+- `MDBLIST_API_KEY` for ratings; server-generated feeds need at least two MDBList rating sources per title.
 - `TRAKT_ENABLED`, `TRAKT_CLIENT_ID`, and `TRAKT_USERNAME` for public Trakt lists.
-- `SIMKL_ENABLED`, `SIMKL_CLIENT_ID`, and `SIMKL_ACCESS_TOKEN` for Simkl.
+- `SIMKL_ENABLED`, `SIMKL_CLIENT_ID`, and `SIMKL_ACCESS_TOKEN` for Simkl (AUTH V2 token).
 - `JELLYFIN_ENABLED`, `JELLYFIN_URL`, `JELLYFIN_API_KEY`, and `JELLYFIN_USER_ID` for a Jellyfin library.
 
 See [`server/README.md`](server/README.md) and [`server/.env.example`](server/.env.example) for every option, API endpoints, and tracking-source details. Never commit `.env` files, API keys, tokens, keystores, or personal server credentials.

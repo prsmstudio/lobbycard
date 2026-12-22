@@ -10,10 +10,11 @@ Requirements:
 
 - Docker Engine with the Docker Compose plugin.
 - A host on the same trusted LAN as the Android TV.
-- A TMDB read token or API v3 key. You can optionally add an MDBList API key
-  and tracking/Jellyfin settings.
+- A TMDB read token or API v3 key. Add an MDBList API key for rating badges;
+  server-generated feeds need at least two MDBList rating sources per title.
+  Titles sent by the TV in Server mode render with TMDB alone.
 
-### Published image (TrueNAS, Portainer, or another Docker host)
+### Published image (TrueNAS / Dockge / Portainer)
 
 Images are published to GitHub Container Registry as
 `ghcr.io/prsmstudio/lobbycard:0.9.1` (tags are also published for `v*`
@@ -31,17 +32,32 @@ services:
       - /srv/lobbycard/output:/app/output
       - /srv/lobbycard/data:/app/data
     env_file:
-      - /srv/lobbycard/.env
+      - .env
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
 ```
 
-Create `/srv/lobbycard/.env` from `.env.example` first. On TrueNAS, use
-absolute paths for the bind mounts and `env_file`. If the GitHub package is
-still private, set its visibility to public in the repository's package
-settings or authenticate the Docker host to `ghcr.io`.
+Keep `env_file: .env` relative to the compose file. If the stack lives in
+`/srv/lobbycard/compose.yaml`, its environment file is
+`/srv/lobbycard/.env`. On TrueNAS, use absolute paths for the bind mounts,
+but do not point `env_file` at an absolute host path inside Dockge.
 
+**TrueNAS / Dockge:** create a stack, paste the compose file, then open the
+**Environment** editor and paste values from `.env.example` — at minimum
+`TMDB_BEARER_TOKEN=...` (or `TMDB_API_KEY=...`), plus `MDBLIST_API_KEY=...`
+for rating badges and server-generated feeds. Save the environment and start
+the stack. Dockge writes `.env` next to the compose file; leaving the
+Environment editor empty leaves the container without credentials. Open
+`http://<server-address>:5000/` (or the host port you mapped) and check the
+API with `curl http://<server-address>:5000/api/themes/list`.
+
+In the example above, host port `5000` maps to container port `5000`. Change
+the host port if it is already in use (for example `"5003:5000"`), then use
+that same port in the gallery URL and on the TV.
+
+If the GitHub package is still private, set its visibility to public in the
+repository's package settings or authenticate the Docker host to `ghcr.io`.
 Pushing to `main`, pushing a `v*` tag, or manually running the **Publish
 Docker image** workflow in GitHub Actions builds `server/Dockerfile` and
 pushes the image. Main-branch builds tag the version from
@@ -82,12 +98,31 @@ git pull && docker compose up -d --build   # update after pulling new code
 
 To connect the TV, open Lobbycard, choose **Mode → Server**, enter the server
 address and port such as `192.168.1.20:5000`, set up TMDB on the TV if needed,
-choose a source, and select **Generate on server**. The server uses its own
-TMDB access for artwork and optional MDBList access for ratings. TV account
-credentials and Jellyfin actions stay on the TV.
+choose a source, and select **Generate on server**. Server mode needs TMDB in
+both places: on the TV to browse lists and send titles, and in the server
+`.env` for artwork and metadata. The server uses its own TMDB access and
+optional MDBList access for ratings. TV account credentials and Jellyfin
+actions stay on the TV.
 
 Use a trusted LAN only. The gallery, generation and deletion controls share
 the same port and do not require authentication. Do not forward it to the internet.
+
+## Troubleshooting
+
+- **Gallery loads but rendering ends with `0 wallpapers`:** open the logs from
+  the start of the run. If the `[Sources]` counts are 0, the server TMDB key is
+  missing or invalid. In Dockge, check the **Environment** editor values, save,
+  and restart the stack.
+- **Titles are found but skipped as `Not enough ratings`:** server-generated
+  feeds require at least two rating sources per title from MDBList. Set
+  `MDBLIST_API_KEY`, or generate from the TV in Server mode, which sends
+  explicit titles and renders with TMDB alone.
+- **TV cannot reach the server:** use the host's LAN IP and the published host
+  port, not `localhost` or the container port; confirm the TV and server are on
+  the same network and that the host firewall allows the port.
+- **Wrong `.env` loaded in Dockge:** keep `env_file: .env` relative to the
+  compose file and populate it through Dockge's **Environment** editor. Do not
+  use an absolute `/mnt/.../.env` path in `env_file`.
 
 ## Optional tracking sources
 

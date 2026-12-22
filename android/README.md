@@ -28,6 +28,12 @@ adb uninstall tv.lobbycard
 adb install lobbycard-0.9.1.apk
 ```
 
+If you do not have ADB, download the APK on the TV with a file downloader,
+allow installing unknown apps for that app, and open the downloaded file.
+Release and debug builds can coexist: debug builds use package
+`tv.lobbycard.test`, the app label **Lobbycard Test**, and a separate
+Projectivy plugin UUID.
+
 ### Build the APK from source
 
 Requirements: JDK 17, Android SDK platform 36, and Build Tools 36.0.0. Clone the
@@ -83,7 +89,10 @@ Premium and select Lobbycard under the launcher wallpaper provider settings.
 - **Server:** Start the [Docker server](../server/README.md), choose
   **Mode → Server**, enter the LAN server address and port such as
   `192.168.1.20:5000`, set up TMDB on the TV, choose a source, and select
-  **Generate on server**. The server needs its own TMDB access in `.env`.
+  **Generate on server**. TMDB is needed in both places: on the TV to browse
+  lists and send titles, and in the server `.env` for artwork and metadata.
+  MDBList is optional for titles sent from the TV, but server-generated feeds
+  need an `MDBLIST_API_KEY` in `.env`.
 
 No API credentials are bundled in the APK. The separate unmodified Sofadrop
 baseline APK is for build comparison only. It was built from the commit in
