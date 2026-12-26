@@ -68,11 +68,31 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        create("beta") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            // Upgrade existing Lobbycard Test installs without enabling debugging.
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+    sourceSets.getByName("beta") {
+        kotlin.srcDir("src/release/java")
+        res.srcDir("src/debug/res")
     }
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("beta")) { variant ->
+        variant.outputs.forEach {
+            it.versionCode.set(libs.versions.betaCode.get().toInt())
+            it.versionName.set(libs.versions.betaName.get())
+        }
     }
 }
 

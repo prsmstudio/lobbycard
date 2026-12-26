@@ -1847,7 +1847,7 @@ class SettingsActivity : Activity() {
             version.text = UpdateChecker.statusLine(result)
             updates.contentDescription = UpdateChecker.statusLine(result)
             val apk = result.apk
-            if (apk != null && !BuildConfig.DEBUG) {
+            if (apk != null && BuildConfig.BUILD_TYPE == "release") {
                 download.text = getString(R.string.update_download, apk.version)
                 download.visibility = View.VISIBLE
                 download.setOnClickListener { downloadUpdate(apk) }
@@ -1875,7 +1875,7 @@ class SettingsActivity : Activity() {
                 if (download.visibility == View.VISIBLE && (announce || done.hasFocus())) download.requestFocus()
                 if (announce) toast(when {
                     result.available && result.latest != null ->
-                        if (BuildConfig.DEBUG) "Release APKs can’t update Lobbycard Test."
+                        if (BuildConfig.BUILD_TYPE != "release") "Release APKs can’t update Lobbycard Test."
                         else "Select Download & install to update Lobbycard."
                     result.latest != null -> "Lobbycard ${result.current} is up to date."
                     result.error == "unavailable" -> "Update check unavailable right now."

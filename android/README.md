@@ -5,11 +5,18 @@ or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
 application has its own package, plugin UUID and settings screen.
 
-**Fire TV testing:** The published 1.0.0 APK still requires Android 8.0.
-The development build targets Android 7.1 (API 25) and newer, including
-the first-generation Fire TV Stick 4K running Fire OS 6.7.1.1. Launch and
-offline rendering have been tested on an Android TV 7.1 emulator. Projectivy
-rotation and installation on the physical Fire TV Stick still need verification.
+### Fire TV beta
+
+[Download Lobbycard Test 1.0.1-beta.1](https://github.com/prsmstudio/lobbycard/releases/download/v1.0.1-beta.1/lobbycard-test-1.0.1-beta.1.apk)
+to try Android 7.1 (API 25) support on a first-generation Fire TV Stick 4K
+running Fire OS 6.7.1.1. The stable 1.0.0 APK still requires Android 8.0.
+Select **Lobbycard Test** in Projectivy. It has separate settings from
+Lobbycard and replaces older official Test builds. Install beta updates
+manually from [GitHub prereleases](https://github.com/prsmstudio/lobbycard/releases).
+
+Launch and offline rendering passed on an Android TV 7.1 emulator. Please
+report installation, rendering and Projectivy rotation results on physical
+Fire TV hardware, including the model and Fire OS version.
 
 ## Install on Android TV
 
