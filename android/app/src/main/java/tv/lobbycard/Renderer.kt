@@ -15,10 +15,10 @@ internal enum class Resolution(val label: String, val width: Int, val height: In
 }
 
 internal class Renderer(private val context: Context) {
-    private val light = context.resources.getFont(R.font.inter_light)
-    private val italic = context.resources.getFont(R.font.inter_light_italic)
-    private val medium = context.resources.getFont(R.font.inter_medium)
-    private val serif = context.resources.getFont(R.font.playfair_medium)
+    private val light = context.bundledFont(R.font.inter_light)
+    private val italic = context.bundledFont(R.font.inter_light_italic)
+    private val medium = context.bundledFont(R.font.inter_medium)
+    private val serif = context.bundledFont(R.font.playfair_medium)
     private val ink = Color.rgb(200, 200, 200)
     private val left = 230f
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -213,10 +213,10 @@ internal class Renderer(private val context: Context) {
         canvas.drawText(film.genres, x, y, genre)
     }
 
-    fun render(catalog: Catalog, film: Film, theme: Theme, output: File, size: Resolution = Resolution.UHD) {
+    fun render(artwork: (String) -> ByteArray, film: Film, theme: Theme, output: File, size: Resolution = Resolution.UHD) {
         val start = android.os.SystemClock.elapsedRealtime()
-        val logoBytes = film.logo?.let { catalog.artwork(it) }
-        val art = decode(catalog.artwork(film.backdrop), if (size == Resolution.HD) 3_000_000 else 9_000_000)
+        val logoBytes = film.logo?.let(artwork)
+        val art = decode(artwork(film.backdrop), if (size == Resolution.HD) 3_000_000 else 9_000_000)
         val result = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         try {
             try { Backdrop.draw(result, art, theme) } finally { art.recycle() }

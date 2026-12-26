@@ -23,7 +23,7 @@ internal object Development {
             for (id in listOf(TitleId(true, 693134), TitleId(false, 95396))) {
                 val film = catalog.details(id)
                 for (theme in Theme.entries) {
-                    renderer.render(catalog, film, theme, File(c.cacheDir, "${id.id}-$theme.jpg"))
+                    renderer.render(catalog::artwork, film, theme, File(c.cacheDir, "${id.id}-$theme.jpg"))
                 }
             }
             return

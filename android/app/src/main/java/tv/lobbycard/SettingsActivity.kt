@@ -55,7 +55,7 @@ private fun Activity.showFile(image: ImageView, file: File, displayWidth: Int) {
 
 class SettingsActivity : Activity() {
     private var refreshListsUi: (() -> Unit)? = null
-    private val inter by lazy { resources.getFont(R.font.inter_medium) }
+    private val inter by lazy { bundledFont(R.font.inter_medium) }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     /** Unified QR code: orange modules on a dark rounded tile, no white card. */
@@ -1170,8 +1170,10 @@ class SettingsActivity : Activity() {
             hint = "WeTrakr app client ID (API key)"
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            }
             isSaveEnabled = false
             Cinema.field(this)
             if (embedded.isEmpty()) panel.put(this, 44, 10)
@@ -1707,7 +1709,8 @@ class SettingsActivity : Activity() {
                     status.text = getString(R.string.update_verified, apk.version)
                     action.setOnClickListener {
                         try {
-                            if (!packageManager.canRequestPackageInstalls()) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                !packageManager.canRequestPackageInstalls()) {
                                 status.setText(R.string.update_permission)
                                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     android.net.Uri.parse("package:$packageName")))
@@ -1943,8 +1946,10 @@ class SettingsActivity : Activity() {
                 secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            }
             isSaveEnabled = false
             Cinema.field(this)
             panel.put(this, 46, 10)

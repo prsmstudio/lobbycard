@@ -20,6 +20,7 @@ android {
     namespace = "tv.lobbycard"
     compileSdk = libs.versions.compileSdk.get().toInt()
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = libs.versions.appId.get()
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
@@ -69,16 +70,20 @@ android {
         }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar)
     implementation(project(":api"))
     implementation(libs.androidx.core)
     implementation(libs.okhttp)
     implementation("com.google.zxing:core:3.5.3")
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
     testImplementation("org.json:json:20240303")
 }

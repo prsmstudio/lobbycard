@@ -2,6 +2,9 @@ package tv.lobbycard
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.os.Build
+import androidx.annotation.FontRes
+import androidx.core.content.res.ResourcesCompat
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
@@ -30,6 +33,8 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import kotlin.math.sin
 import kotlin.math.cos
+
+internal fun Context.bundledFont(@FontRes id: Int) = requireNotNull(ResourcesCompat.getFont(this, id))
 
 /** Inline values inherit the row's focus colour and aren't separate D-pad targets. */
 private class ValueBox : ReplacementSpan() {
@@ -75,7 +80,8 @@ internal class Ambient(context: Context) : View(context) {
     }
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(0xff0b0b10.toInt())
-        val t = android.os.SystemClock.uptimeMillis() / 12500.0
+        val animate = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ValueAnimator.areAnimatorsEnabled()
+        val t = if (animate) android.os.SystemClock.uptimeMillis() / 12500.0 else 0.0
         fun light(index: Int, x: Double, y: Double, radius: Float) {
             canvas.save()
             canvas.translate(width * x.toFloat(), height * y.toFloat())
@@ -86,7 +92,7 @@ internal class Ambient(context: Context) : View(context) {
         light(0, .06 + .17 * sin(t), .04 + .16 * cos(t), .43f)
         light(1, .9 + .14 * cos(t), .98 + .19 * sin(t), .49f)
         light(2, .65 + .21 * sin(t * .7), -.12 + .1 * cos(t), .37f)
-        if (isShown && android.animation.ValueAnimator.areAnimatorsEnabled()) postInvalidateDelayed(80)
+        if (isShown && animate) postInvalidateDelayed(80)
     }
 }
 
@@ -215,7 +221,7 @@ internal class ChoiceRow<T>(
     init {
         text = title
         isAllCaps = false
-        typeface = resources.getFont(R.font.inter_medium)
+        typeface = context.bundledFont(R.font.inter_medium)
         textSize = 15f
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         Cinema.button(this, true)
@@ -306,7 +312,7 @@ internal class KeyBadgeDrawable(
     }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = context.resources.getFont(R.font.inter_medium)
+        typeface = context.bundledFont(R.font.inter_medium)
     }
     private var color = idleColor
     private val size = (diameterDp * density).toInt().coerceAtLeast(1)
@@ -466,7 +472,7 @@ internal class AccountTile(
         }
         logoBox.addView(logo, FrameLayout.LayoutParams(dp(29), dp(29), Gravity.CENTER))
         addView(logoBox, LayoutParams(dp(38), dp(38)))
-        val inter = context.resources.getFont(R.font.inter_medium)
+        val inter = context.bundledFont(R.font.inter_medium)
         val text = CinemaColumn(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(9), 0, 0, 0)

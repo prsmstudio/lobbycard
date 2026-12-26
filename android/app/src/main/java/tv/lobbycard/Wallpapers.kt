@@ -251,7 +251,7 @@ object Wallpapers {
                                 filteredOut++
                                 continue
                             }
-                            renderer.render(catalog, film, theme, temp, size)
+                            renderer.render(catalog::artwork, film, theme, temp, size)
                             stage(film.title, id.path, id.action, film.certification)
                             failures = 0
                         } catch (e: IOException) {

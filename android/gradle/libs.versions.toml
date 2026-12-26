@@ -2,7 +2,7 @@
 # SDK
 appId = "tv.lobbycard"
 compileSdk = "36"
-minSdk = "26"
+minSdk = "25"
 targetSdk = "36"
 versionCode = "12"
 versionName = "1.0.0"
@@ -12,6 +12,7 @@ kotlin = "2.3.21"  # https://github.com/JetBrains/kotlin/releases
 
 # Android Gradle Plugin
 agp = "9.2.0"
+desugar = "2.1.5"
 
 # Core AndroidX
 core = "1.16.0" # https://developer.android.com/jetpack/androidx/releases/core
@@ -44,6 +45,7 @@ testJunit = "1.2.1"
 junit = "4.13.2"
 
 [libraries]
+desugar = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 billing = { group = "com.android.billingclient", name = "billing", version.ref = "billing" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
