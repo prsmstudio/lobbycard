@@ -1,6 +1,6 @@
 # Lobbycard for Android TV
 
-**Lobbycard 1.7.1** supports Standalone and Server modes on Android TV 8.0 and
+**Lobbycard 1.7.2** supports Standalone and Server modes on Android TV 8.0 and
 Fire OS 6 (Android 7.1) or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
 application has its own package, plugin UUID and settings screen.
@@ -16,19 +16,19 @@ and upgrades older official Test builds. Install beta updates manually from
 
 ### Install the release APK
 
-Download the signed universal [lobbycard-1.7.1.apk](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.1/lobbycard-1.7.1.apk)
+Download the signed universal [lobbycard-1.7.2.apk](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.2/lobbycard-1.7.2.apk)
 on your TV and open it. If prompted, allow your downloader or file manager
 to install unknown apps. For an ADB install, enable network debugging on
 the TV and run:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-1.7.1.apk
+adb install -r lobbycard-1.7.2.apk
 ```
 
 ### Update on the TV
 
-If you use 0.9.x or 1.0.0, install 1.7.1 manually over the signed app once to keep your settings.
+If you use 0.9.x or 1.0.0, install 1.7.2 manually over the signed app once to keep your settings.
 For subsequent releases, open **About → Check for updates** or select the
 update banner. Choose **Download & install**, then **Install update**.
 If Android opens **Install unknown apps**, allow Lobbycard, return and select
@@ -403,7 +403,8 @@ server** to apply it. This works with the existing Server mode API.
 The TV prepares up to four ready wallpapers first. Projectivy and the
 screensaver can request other wallpapers as they need them. Lobbycard
 keeps up to eight JPEGs locally and rotates the available cached images
-if the server goes offline. The settings preview browses cached images.
+if the server goes offline. The settings preview browses cached images and
+refetches the selected image if it has since left the cache.
 4K playback keeps the server JPEG unchanged; 1080p uses the usual TV
 downsampling. The generation limit remains 100 images.
 To keep the entire batch on the TV, switch back to **Download all** and

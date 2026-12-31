@@ -75,8 +75,8 @@ object Wallpapers {
     @Volatile var stop = false
     fun prefs(c: Context) = c.getSharedPreferences("server", Context.MODE_PRIVATE)
     fun folder(c: Context) = File(c.filesDir, "wallpapers")
-    internal fun previewFile(c: Context, name: String): File =
-        ServerPlayback.file(c, name).takeIf { it.isFile } ?: File(folder(c), name)
+    internal fun previewFile(c: Context, name: String, streamed: Boolean): File? =
+        if (streamed) ServerPlayback.resolve(c, name) else File(folder(c), name)
 
     internal fun playableCards(c: Context): List<CachedCard> {
         ServerPlayback.current(c)?.let { batch ->

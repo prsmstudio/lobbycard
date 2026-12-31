@@ -2,11 +2,11 @@
 
 Lobbycard turns movies and TV shows into an **Android TV screensaver** and rotating wallpapers for **Projectivy Launcher**. Choose full-screen artwork or add the title, runtime, ratings and more. Generate wallpapers on your TV or a self-hosted Docker server.
 
-[**Download Lobbycard 1.7.1 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.1/lobbycard-1.7.1.apk) · [Release notes and other APKs](https://github.com/prsmstudio/lobbycard/releases/tag/v1.7.1) · [Screensaver setup](docs/screensaver.md) · [Docker setup](server/README.md)
+[**Download Lobbycard 1.7.2 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.2/lobbycard-1.7.2.apk) · [Release notes and other APKs](https://github.com/prsmstudio/lobbycard/releases/tag/v1.7.2) · [Screensaver setup](docs/screensaver.md) · [Docker setup](server/README.md)
 
 ![Android TV home screen with Lobbycard’s The Godfather wallpaper behind the app row](docs/godfather-lobbycard.jpg)
 
-**Current version: 1.7.1.** If you use 0.9.x or 1.0.0, install 1.7.1 manually over the signed app once. If you use 1.0.1 or later, select the update banner or open **About Lobbycard → Check for updates** on the TV.
+**Current version: 1.7.2.** If you use 0.9.x or 1.0.0, install 1.7.2 manually over the signed app once. If you use 1.0.1 or later, select the update banner or open **About Lobbycard → Check for updates** on the TV.
 
 ## Quick start
 
@@ -23,7 +23,7 @@ Get a key from [TMDB account settings](https://www.themoviedb.org/settings/api).
 
 ### Android TV app
 
-1. Download the [universal APK](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.1/lobbycard-1.7.1.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
+1. Download the [universal APK](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.2/lobbycard-1.7.2.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
 2. Open **Lobbycard → Accounts → TMDB** and enter your API key or read token.
 3. Choose **Mode → Standalone** or [connect to your server](#connect-the-tv-to-the-docker-server). Select a source under **Library**. In **Appearance → Customize look → Backdrop**, choose Color or Dark, save the look and generate your first batch.
 4. Open **Screensaver → Preview screensaver**, then **Set up on TV**. If your Google TV only offers Ambient Mode sources, follow the [screensaver guide](docs/screensaver.md). For launcher wallpapers, select **Lobbycard** as the wallpaper provider in Projectivy Launcher Premium.
@@ -34,7 +34,7 @@ For Trakt, Simkl, WeTrakr or Plex, open **Accounts**, choose the service and sca
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-1.7.1.apk
+adb install -r lobbycard-1.7.2.apk
 ```
 
 ### Update on the TV
@@ -54,7 +54,7 @@ Use the GitHub Container Registry image when the compose file is not inside the 
 ```yaml
 services:
   lobbycard:
-    image: ghcr.io/prsmstudio/lobbycard:1.7.1
+    image: ghcr.io/prsmstudio/lobbycard:1.7.2
     container_name: lobbycard
     ports:
       - "5003:5000"

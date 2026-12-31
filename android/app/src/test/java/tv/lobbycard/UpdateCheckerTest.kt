@@ -44,16 +44,16 @@ class UpdateCheckerTest {
     }
 
     @Test fun multipleReleaseAssetsUseTheUniversalUpdate() {
-        val apk = UpdateApk("1.7.1", 4500000, "sha256:" + "c".repeat(64))
-        val release = JSONObject().put("tag_name", "v1.7.1")
+        val apk = UpdateApk("1.7.2", 4500000, "sha256:" + "c".repeat(64))
+        val release = JSONObject().put("tag_name", "v1.7.2")
         for (suffix in listOf("-arm64-v8a", "-armeabi-v7a", "-x86", "-x86_64", "")) {
-            val name = "lobbycard-1.7.1$suffix.apk"
+            val name = "lobbycard-1.7.2$suffix.apk"
             release.append("assets", JSONObject().put("name", name)
                 .put("browser_download_url", apk.url.replace(apk.name, name))
                 .put("size", apk.size).put("state", "uploaded").put("digest", apk.digest))
         }
-        assertEquals(apk, UpdateChecker.release(release, "1.7.0").apk)
-        assertFalse(UpdateChecker.release(release, "1.7.1").available)
+        assertEquals(apk, UpdateChecker.release(release, "1.7.1").apk)
+        assertFalse(UpdateChecker.release(release, "1.7.2").available)
     }
 
     @Test fun versionComparisonHandlesPrefixesAndMissingParts() {

@@ -38,20 +38,38 @@ internal fun Activity.immersive() {
         View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
 }
 
-private fun Activity.showFile(image: ImageView, file: File, displayWidth: Int) {
-    image.tag = file.name
+private fun Activity.showFile(image: ImageView, name: String, streamed: Boolean, displayWidth: Int,
+                              onUnavailable: () -> Unit) {
+    val request = Any()
+    image.tag = request
+    image.setImageDrawable(null)
+    val app = applicationContext
     Wallpapers.previews.execute {
-        if (image.tag != file.name) return@execute
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, options)
-        options.apply {
-            inJustDecodeBounds = false
-            inSampleSize = 1
-            while (outWidth / (inSampleSize * 2) >= displayWidth) inSampleSize *= 2
-            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        if (image.tag !== request) return@execute
+        val bitmap = try {
+            Wallpapers.previewFile(app, name, streamed)?.inputStream()?.use { stream ->
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFileDescriptor(stream.fd, null, options)
+                stream.channel.position(0)
+                options.inJustDecodeBounds = false
+                options.inSampleSize = 1
+                while (options.outWidth / (options.inSampleSize * 2) >= displayWidth) options.inSampleSize *= 2
+                options.inPreferredConfig = Bitmap.Config.ARGB_8888
+                BitmapFactory.decodeFileDescriptor(stream.fd, null, options)
+            }
+        } catch (e: IOException) {
+            android.util.Log.d("Lobbycard", "Preview file unavailable: ${e.javaClass.simpleName}")
+            null
         }
-        val bitmap = BitmapFactory.decodeFile(file.path, options)
-        runOnUiThread { if (!isDestroyed && bitmap != null && image.tag == file.name) image.setImageBitmap(bitmap) }
+        runOnUiThread {
+            if (isDestroyed || image.tag !== request) {
+                bitmap?.recycle()
+            } else if (bitmap == null) {
+                onUnavailable()
+            } else {
+                image.setImageBitmap(bitmap)
+            }
+        }
     }
 }
 
@@ -2096,9 +2114,13 @@ class SettingsActivity : Activity() {
                 feature(R.drawable.screensaver, "Keep playing offline",
                     "The TV keeps up to eight recent wallpapers to rotate if the server is unavailable.")
             }
-            else -> {
+            "1.7.1" -> {
                 feature(R.drawable.wallpaper, "Textless backdrops in Artwork only",
                     "When a title has textless artwork, Lobbycard uses it without filling extra slots with images that contain text. Generate again to update your wallpapers.")
+            }
+            else -> {
+                feature(R.drawable.wallpaper, "On-demand preview fix",
+                    "The preview reloads the selected wallpaper if it left the cache. If the server is offline, the preview shows an unavailable message.")
             }
         }
         val done = button("Done").apply { setOnClickListener { dialog.dismiss() } }
@@ -3507,7 +3529,10 @@ class SettingsActivity : Activity() {
             fun display() {
                 val card = cards[index]
                 displayedFile = card.file
-                showFile(preview, Wallpapers.previewFile(this, card.file), 960)
+                showFile(preview, card.file, streamed != null, 960) {
+                    preview.setImageResource(R.drawable.scenery)
+                    caption.setText(R.string.preview_unavailable)
+                }
                 heading.text = card.title
                 counter.text = boxed("", "${index + 1} / ${cards.size}")
                 caption.text = boxed("", streamed?.theme?.name ?: prefs.getString("theme", "")!!, cached.label)
@@ -3539,7 +3564,10 @@ class SettingsActivity : Activity() {
                 }
                 true
             }
-            preview.setOnClickListener { startActivity(Intent(this, PreviewActivity::class.java).putExtra("file", cards[index].file)) }
+            preview.setOnClickListener {
+                startActivity(Intent(this, PreviewActivity::class.java)
+                    .putExtra("file", cards[index].file).putExtra("streamed", streamed != null))
+            }
             preview.isFocusable = true
             preview.setOnFocusChangeListener { _, focused ->
                 heading.setTextColor(if (focused) orange else white)
@@ -3965,12 +3993,24 @@ class PreviewActivity : Activity() {
         super.onCreate(savedInstanceState)
         immersive()
         val name = intent.getStringExtra("file") ?: return finish()
+        val streamed = intent.getBooleanExtra("streamed", false)
         val view = ImageView(this).apply {
             setBackgroundColor(Color.BLACK)
             isFocusable = true
             setOnClickListener { finish() }
         }
-        setContentView(view)
-        showFile(view, Wallpapers.previewFile(this, name), resources.displayMetrics.widthPixels)
+        val unavailable = TextView(this).apply {
+            setText(R.string.preview_unavailable)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            visibility = View.GONE
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(view, FrameLayout.LayoutParams(-1, -1))
+            addView(unavailable, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        })
+        showFile(view, name, streamed, resources.displayMetrics.widthPixels) {
+            unavailable.visibility = View.VISIBLE
+        }
     }
 }
