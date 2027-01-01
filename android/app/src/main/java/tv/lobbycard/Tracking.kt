@@ -18,9 +18,14 @@ internal enum class MediaFilter(val label: String) {
     val series get() = this != MOVIES
 }
 
-/** Letterboxd lists films and limited series. */
-internal fun MediaFilter.labelFor(provider: String): String =
-    if (this == MediaFilter.SERIES && provider == "Letterboxd") "Mini Series" else label
+internal fun MediaFilter.labelFor(provider: String): String = label
+
+/** Plain-language media labels for the v2 Library screen. */
+internal fun MediaFilter.libraryLabelFor(provider: String): String = when (this) {
+    MediaFilter.MOVIES -> "Movies"
+    MediaFilter.SERIES -> "Series"
+    MediaFilter.BOTH -> "Movies & series"
+}
 
 internal enum class Source(val label: String, val provider: String, val custom: Boolean = false) {
     TRENDING("Weekly trending", "TMDB"),
@@ -45,9 +50,6 @@ internal enum class Source(val label: String, val provider: String, val custom: 
     SIMKL_PLANNED("Plan to Watch", "Simkl"),
     SIMKL_HISTORY("History", "Simkl"),
     SIMKL_CUSTOM("My lists", "Simkl", true),
-    MDBLIST_WATCHLIST("Watchlist", "MDBList"),
-    MDBLIST_HISTORY("Watched history", "MDBList"),
-    MDBLIST_CUSTOM("My lists", "MDBList", true),
     WETRAKR_TRENDING("Trending", "WeTrakr"),
     WETRAKR_POPULAR("Popular", "WeTrakr"),
     WETRAKR_WATCHING("Watching", "WeTrakr"),
@@ -55,13 +57,10 @@ internal enum class Source(val label: String, val provider: String, val custom: 
     WETRAKR_PLANNING("Plan to Watch", "WeTrakr"),
     WETRAKR_WATCHED("Watched history", "WeTrakr"),
     WETRAKR_CUSTOM("My lists", "WeTrakr", true),
-    LETTERBOXD_DIARY("Recent diary", "Letterboxd"),
-    LETTERBOXD_WATCHLIST("Watchlist", "Letterboxd"),
-    LETTERBOXD_POPULAR("Popular this week", "Letterboxd"),
-    LETTERBOXD_TOP("Top 500", "Letterboxd"),
-    LETTERBOXD_LIST("My lists", "Letterboxd", true),
     JELLYFIN("Library", "Jellyfin"),
     JELLYFIN_LIST("Collections & playlists", "Jellyfin", true),
+    EMBY("Library", "Emby"),
+    EMBY_LIST("Collections & playlists", "Emby", true),
     PLEX_LIBRARY("Library", "Plex"),
     PLEX_RECENT("Recently added", "Plex"),
     PLEX_LIST("Collections & playlists", "Plex", true);
@@ -69,8 +68,7 @@ internal enum class Source(val label: String, val provider: String, val custom: 
     val display get() = "$provider $label"
     val requiresAccount get() = when (this) {
         TRAKT_TRENDING, TRAKT_POPULAR, TRAKT_IN_CINEMAS, TRAKT_TOP_RATED, TRAKT_UPCOMING,
-        SIMKL_TRENDING_TODAY, SIMKL_TRENDING_WEEK, SIMKL_TRENDING_MONTH,
-        LETTERBOXD_POPULAR, LETTERBOXD_TOP -> false
+        SIMKL_TRENDING_TODAY, SIMKL_TRENDING_WEEK, SIMKL_TRENDING_MONTH -> false
         else -> true
     }
 

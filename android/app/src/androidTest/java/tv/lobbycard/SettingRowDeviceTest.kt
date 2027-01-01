@@ -23,7 +23,9 @@ class SettingRowDeviceTest {
             row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             row.layout(0, 0, width, height)
-            assertTrue(row.layout.getEllipsisCount(0) > 0)
+            assertEquals(2, row.layout.lineCount)
+            assertEquals(0, row.layout.getEllipsisCount(0))
+            assertTrue(row.layout.height <= height)
             assertTrue(row.layout.ellipsizedWidth <= width - 86 * density)
             assertTrue(row.contentDescription.startsWith("$name, TV series"))
         }
@@ -37,9 +39,9 @@ class SettingRowDeviceTest {
             val name = "Favourite films from international festivals and retrospective screenings"
             val row = SettingRow(context).apply {
                 title = "Library"
-                setIcon(R.drawable.service_letterboxd)
+                setIcon(R.drawable.service_jellyfin)
                 setChevron(true)
-                setChoices(name, "Mini Series", provider = "Letterboxd")
+                setChoices(name, "Series", provider = "Jellyfin")
             }
             val width = (332 * density).toInt()
             val height = (46 * density).toInt()
@@ -47,12 +49,12 @@ class SettingRowDeviceTest {
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             row.layout(0, 0, width, height)
             val value = (0 until row.childCount).map { row.getChildAt(it) }
-                .filterIsInstance<TextView>().single { it.text.endsWith("Mini Series") }
+                .filterIsInstance<TextView>().single { it.text.endsWith("Series") }
             val text = value.text as Spanned
             val badges = text.getSpans(0, text.length, ReplacementSpan::class.java)
             assertEquals(2, badges.size)
             assertTrue(Layout.getDesiredWidth(text, value.paint) <= value.width)
-            assertEquals("Library, Letterboxd, $name, Mini Series", row.contentDescription)
+            assertEquals("Library, Jellyfin, $name, Series", row.contentDescription)
         }
     }
 }

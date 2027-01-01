@@ -15,6 +15,19 @@ class NewChangesTest {
         assertFalse(NewChanges.unseenStorage(null, "1.6.1"))
     }
 
+    @Test fun libraryReleaseHasItsOwnReleaseNotesAndLibraryIndicator() {
+        for (version in listOf("2.0.0", "2.0.0-beta.1")) {
+            assertEquals("2.0.0", NewChanges.notesVersion(version))
+            assertTrue(NewChanges.unseenWhatsNew("1.7.2", version))
+            assertFalse(NewChanges.unseenWhatsNew("2.0.0", version))
+            assertTrue(NewChanges.unseenLibrary(null, version))
+            assertFalse(NewChanges.unseenLibrary("2.0.0", version))
+            assertFalse(NewChanges.unseenStorage(null, version))
+        }
+        assertEquals("1.7.2", NewChanges.notesVersion("1.7.2"))
+        assertFalse(NewChanges.unseenLibrary(null, "1.7.2"))
+    }
+
     @Test fun customListsHaveTheirOwnReleaseNotesAndLibraryIndicator() {
         for (version in listOf("1.6.1", "1.6.1-beta.3")) {
             assertEquals("1.6.1", NewChanges.notesVersion(version))

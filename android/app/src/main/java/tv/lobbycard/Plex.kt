@@ -1,5 +1,6 @@
 package tv.lobbycard
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -8,14 +9,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
-import java.io.IOException
 import java.io.StringReader
-import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 internal data class PlexPin(val id: Long, val code: String, val url: String = "https://plex.tv/link")
 
 private fun parseXml(xml: String): Element {
+    require(!xml.contains("<!DOCTYPE", ignoreCase = true))
     val factory = DocumentBuilderFactory.newInstance()
     runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
     runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
@@ -84,9 +86,9 @@ internal class Plex(private val send: (Request) -> String = defaultSend) {
             client.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) throw SourceError("Check your Plex account.")
                 if (!response.isSuccessful) throw IOException("Plex returned HTTP ${response.code}.")
-                val body = response.body?.string() ?: return ""
-                if (body.length > 4 * 1024 * 1024) throw IOException("Response too large.")
-                body
+                val body = response.body?.source() ?: return ""
+                if (body.request(4L * 1024 * 1024 + 1)) throw IOException("Response too large.")
+                body.readUtf8()
             }
 
         private val defaultSend: (Request) -> String = ::read
@@ -110,8 +112,9 @@ internal class Plex(private val send: (Request) -> String = defaultSend) {
     }
 
     fun pollPin(clientId: String, pin: PlexPin): String? {
-        val request = headers(Request.Builder().url("https://plex.tv/api/v2/pins/${pin.id}?code=${pin.code}"), clientId)
-            .get().build()
+        val url = "https://plex.tv/api/v2/pins/${pin.id}".toHttpUrl().newBuilder()
+            .addQueryParameter("code", pin.code).build()
+        val request = headers(Request.Builder().url(url), clientId).get().build()
         val body = JSONObject(send(request))
         if (body.isNull("authToken")) return null
         return body.optString("authToken").takeIf { it.isNotBlank() }

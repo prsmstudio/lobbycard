@@ -1,10 +1,10 @@
 package tv.lobbycard
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -17,7 +17,7 @@ internal data class WeTrakrDevice(
     var interval: Int
 )
 
-/** Direct WeTrakr app integration: device sign-in, token refresh, discover and tracking lists. */
+/** Direct WeTrakr app integration: device sign-in, token refresh and tracking lists. */
 internal class WeTrakrApi(private val send: (Request) -> Pair<Int, String> = ::exchange) {
     companion object {
         private const val origin = "https://api.wetrakr.com"
@@ -57,14 +57,12 @@ internal class WeTrakrApi(private val send: (Request) -> Pair<Int, String> = ::e
 
     private fun errorText(status: Int, body: JSONObject, fallback: String): String {
         val code = body.optString("error")
-        val message = body.optString("message").ifBlank { fallback }
         return when {
             status == 401 && code == "invalid_client" -> "Check the WeTrakr app client ID."
             status == 401 -> "Check the WeTrakr app key or reconnect."
             status == 403 -> "WeTrakr denied this request. Check the app key."
             status == 423 -> "This WeTrakr app is locked. Check its status on wetrakr.com."
             status == 429 -> "WeTrakr is rate limiting requests. Try again later."
-            message.isNotBlank() -> message
             else -> fallback
         }
     }

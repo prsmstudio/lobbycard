@@ -19,15 +19,12 @@ internal data class LibraryList(val key: String, val title: String, val media: M
 
         fun saved(prefs: SharedPreferences, source: Source): List<LibraryList> {
             val data = prefs.getString("lists_${source.name}", null)
-            if (data == null && source == Source.LETTERBOXD_LIST)
-                return LetterboxdLists.legacyShortcuts(prefs)
             return runCatching { JSONArray(data ?: "[]").objects() }
                 .getOrDefault(emptyList()).mapNotNull { read(it.toString()) }
         }
 
         fun applied(prefs: SharedPreferences, source: Source): LibraryList? =
-            read(prefs.getString("sourceDetail", null)) ?: if (source == Source.LETTERBOXD_LIST)
-                LetterboxdLists.legacySelection(prefs) else null
+            read(prefs.getString("sourceDetail", null))
 
         @Synchronized
         fun update(prefs: SharedPreferences, source: Source, item: LibraryList?, replace: String? = null) {
@@ -40,42 +37,29 @@ internal data class LibraryList(val key: String, val title: String, val media: M
 }
 
 internal val Source.listSections get() = when (this) {
-    Source.PLEX_LIST, Source.JELLYFIN_LIST -> listOf(ListSection.COLLECTIONS, ListSection.PLAYLISTS)
-    Source.MDBLIST_CUSTOM, Source.TRAKT_CUSTOM -> listOf(ListSection.PERSONAL, ListSection.LIKED)
+    Source.JELLYFIN_LIST, Source.EMBY_LIST, Source.PLEX_LIST ->
+        listOf(ListSection.COLLECTIONS, ListSection.PLAYLISTS)
+    Source.TRAKT_CUSTOM -> listOf(ListSection.PERSONAL, ListSection.LIKED)
     Source.WETRAKR_CUSTOM -> listOf(ListSection.PERSONAL, ListSection.LIKED, ListSection.FOLLOWED)
     Source.SIMKL_CUSTOM -> listOf(ListSection.PERSONAL)
-    Source.LETTERBOXD_LIST -> listOf(ListSection.PERSONAL, ListSection.OFFICIAL)
     else -> emptyList()
 }
 
 internal fun Source.sections(connected: Boolean) =
-    listSections.filter { connected || it == ListSection.OFFICIAL }
+    if (connected) listSections else emptyList()
 
-internal fun Source.browseLists(c: Context, section: ListSection): List<LibraryList> {
-    if (this == Source.LETTERBOXD_LIST && section == ListSection.OFFICIAL)
-        return LetterboxdLists.curatedOfficial.map {
-            LibraryList(it.path, it.title, LetterboxdLists.media(c, it.path))
-        }
-    return Catalog(Vault.load(c)).accountLists(c, this, section)
-}
+internal fun Source.browseLists(c: Context, section: ListSection): List<LibraryList> =
+    Catalog(Vault.load(c)).accountLists(c, this, section)
 
 internal val Source.listExample get() = when (this) {
-    Source.MDBLIST_CUSTOM -> "mdblist.com/lists/username/list-name or ID"
     Source.TRAKT_CUSTOM -> "trakt.tv/users/user/lists/list-name"
     Source.TMDB_LIST -> "themoviedb.org/list/… or ID"
-    Source.LETTERBOXD_LIST -> "letterboxd.com/user/list/name/ or boxd.it/…"
     Source.SIMKL_CUSTOM, Source.WETRAKR_CUSTOM -> "Numeric list ID"
     else -> ""
 }
 
-internal fun Source.resolveLink(c: Context, link: String, name: String, media: MediaFilter): LibraryList {
-    if (this == Source.LETTERBOXD_LIST) {
-        if (!Vault.configured(c)) throw SourceError("Set up TMDB on the TV first.")
-        val ref = Catalog(Vault.load(c)).resolveLetterboxdList(link)
-        return LibraryList(ref.path, name.trim().take(100).ifEmpty { ref.title }, media)
-    }
-    return publicList(link, name, media) ?: throw SourceError("Check the $provider list link or ID.")
-}
+internal fun Source.resolveLink(c: Context, link: String, name: String, media: MediaFilter): LibraryList =
+    publicList(link, name, media) ?: throw SourceError("Check the $provider list link or ID.")
 
 internal fun Source.publicList(link: String, name: String, media: MediaFilter): LibraryList? {
     if (listExample.isEmpty()) return null
@@ -91,8 +75,6 @@ internal fun listKey(provider: String, input: String): String? {
     val path = text.replace(Regex("^(?:https?://)?(?:www\\.)?", RegexOption.IGNORE_CASE), "")
     fun match(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).matchEntire(path)?.groupValues
     return when (provider) {
-        "MDBList" -> match("(?:mdblist\\.com/lists/)?($slug/$slug|$number)")?.get(1)
-            ?.takeUnless { it.substringBefore('/').lowercase() in setOf("share", "user") }
         "TMDB" -> match("(?:(?:themoviedb|tmdb)\\.org/list/)?($number)(?:-$slug)?")?.get(1)
         "Trakt" -> match("trakt\\.tv/users/($slug)/lists/($slug)")?.let { "${it[1]}/${it[2]}" }
         "Simkl" -> match("(?:simkl\\.com/(?:$number/)?lists?/)?($number)(?:[-/]$slug)?")?.get(1)

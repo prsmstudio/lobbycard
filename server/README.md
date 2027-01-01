@@ -74,7 +74,7 @@ cd server
 cp .env.example .env
 # Edit .env:
 #   TMDB_BEARER_TOKEN=...   (preferred, or set TMDB_API_KEY=...)
-#   MDBLIST_API_KEY=...     (optional ratings and lists)
+#   MDBLIST_API_KEY=...     (optional ratings)
 docker compose up -d --build
 ```
 
@@ -97,10 +97,10 @@ docker compose down                # stop and remove the container
 git pull && docker compose up -d --build   # update after pulling new code
 ```
 
-To connect the TV, open Lobbycard, choose **Mode → Server**, enter the server
+To connect the TV, open Lobbycard, open **Mode**, select **Server**, enter the server
 address and port such as `192.168.1.20:5000` (or its `https://` address for a
-remote server), set up TMDB on the TV if needed, choose a source, and select
-**Generate on server**. If the server has authentication enabled, the TV shows
+remote server), set up TMDB on the TV if needed, open **Library** to add and enable
+lists, and select **Generate on server**. If the server has authentication enabled, the TV shows
 a pairing code; approve it from the server gallery as described below. Server mode needs TMDB in
 both places: on the TV to browse lists and send titles, and in the server
 `.env` for artwork and metadata. The server uses its own TMDB access and
@@ -207,9 +207,9 @@ a trusted Let's Encrypt certificate automatically.
 
 ### Pair the TV
 
-1. In Lobbycard on the TV, keep **Mode → Server**, enter the full HTTPS origin
+1. In Lobbycard on the TV, keep **Mode** on **Server**, enter the full HTTPS origin
    such as `https://lobby.example.com` (no trailing path), set up TMDB on the TV,
-   choose a source, and select **Generate on server**. Lobbycard requires HTTPS
+   open **Library** to add and enable lists, and select **Generate on server**. Lobbycard requires HTTPS
    for public addresses; LAN addresses such as `192.168.1.20:5000` still work
    over HTTP.
 2. When the server asks for pairing, the TV displays an 8-character code and a

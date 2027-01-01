@@ -14,7 +14,7 @@ class WeTrakrTest {
         return JSONObject(buffer.readUtf8())
     }
 
-    @Test fun deviceFlowPollsAndRotatesRefreshTokens() {
+    @Test fun deviceFlowPollsAndReceivesSession() {
         var polls = 0
         val api = WeTrakrApi { request ->
             assertEquals("1", request.header("wetrakr-api-version"))
@@ -34,10 +34,6 @@ class WeTrakrTest {
                     if (polls++ == 0) 400 to """{"error":"authorization_pending"}"""
                     else 200 to """{"access_token":"access","refresh_token":"refresh1","expires_in":604800}"""
                 }
-                "/oauth/token/refresh" -> {
-                    assertEquals("refresh1", body(request).getString("refresh_token"))
-                    200 to """{"access_token":"access2","new_refresh_token":"refresh2","expires_in":604800}"""
-                }
                 else -> error(request.url.encodedPath)
             }
         }
@@ -52,12 +48,6 @@ class WeTrakrTest {
         assertEquals("refresh1", account.refresh)
         assertEquals("wetrakr", account.issuer)
         assertTrue(account.expires > System.currentTimeMillis() / 1000)
-        assertSame(account, api.renew(account))
-        val renewed = api.renew(Account("app-key", "access", refresh = "refresh1",
-            expires = 0, issuer = "wetrakr"))
-        assertEquals("access2", renewed.access)
-        assertEquals("refresh2", renewed.refresh)
-        assertEquals("wetrakr", renewed.issuer)
     }
 
     @Test fun deviceFlowExplainsTerminalStates() {
@@ -79,6 +69,23 @@ class WeTrakrTest {
         val device = WeTrakrDevice("dev", "CODE", "https://wetrakr.com/activate", 600, 5)
         assertNull(slow.pollDevice("app-key", device))
         assertEquals(10, device.interval)
+    }
+
+    @Test fun refreshRotatesTokensForStoredAccounts() {
+        val api = WeTrakrApi { request ->
+            assertEquals("/oauth/token/refresh", request.url.encodedPath)
+            assertEquals("refresh1", body(request).getString("refresh_token"))
+            200 to """{"access_token":"access2","new_refresh_token":"refresh2","expires_in":604800}"""
+        }
+        val account = Account("app-key", "access", refresh = "refresh1",
+            expires = 0, issuer = "wetrakr")
+        val fresh = Account("app-key", "access", refresh = "refresh1",
+            expires = Long.MAX_VALUE / 2, issuer = "wetrakr")
+        assertSame(fresh, api.renew(fresh))
+        val renewed = api.renew(account)
+        assertEquals("access2", renewed.access)
+        assertEquals("refresh2", renewed.refresh)
+        assertEquals("wetrakr", renewed.issuer)
     }
 
     @Test fun discoverAndTrackingSendAppKeyAndBearerToken() {
@@ -110,6 +117,25 @@ class WeTrakrTest {
             api.tracking(account, "watching", MediaFilter.BOTH))
         assertEquals(listOf(TitleId(true, 7)),
             api.tracking(account, "watched", MediaFilter.BOTH))
+    }
+
+    @Test fun listsKeepOwnAndFollowedIdentifiers() {
+        val account = Account("app-key", "access", issuer = "wetrakr")
+        val api = WeTrakrApi { request ->
+            when (request.url.encodedPath) {
+                "/sync/lists" -> 200 to """{"items":[{"id":11,"name":"Own"},{"id":12,"name":"Locked","locked":true}]}"""
+                "/sync/lists/liked" -> 200 to """[{"id":21,"name":"Liked"}]"""
+                "/sync/lists/followed" -> 200 to """[{"id":31,"name":"Followed"}]"""
+                "/sync/lists/11/items" -> 200 to """{"items":[{"type":"movie","ids":{"tmdb":1}}]}"""
+                "/lists/21/items/all" -> 200 to """[{"type":"show","ids":{"tmdb":2}}]"""
+                else -> error(request.url.encodedPath)
+            }
+        }
+        assertEquals(listOf("own/11"), api.lists(account).map { it.key })
+        assertEquals(listOf("21"), api.lists(account, ListSection.LIKED).map { it.key })
+        assertEquals(listOf("31"), api.lists(account, ListSection.FOLLOWED).map { it.key })
+        assertEquals(listOf(TitleId(true, 1)), api.listItems(account, "own/11"))
+        assertEquals(listOf(TitleId(false, 2)), api.listItems(account, "21"))
     }
 
     @Test fun mediaIdsAcceptNumericStringObjectAndDirectFields() {

@@ -16,8 +16,8 @@ internal class Pairing(val code: String, val url: String, val ticket: String, va
                        val lifetime: Int, var interval: Int, val simkl: Boolean = false,
                        val display: String = url) {
     companion object {
-        /** App orange modules on a dark rounded tile. */
-        const val qrDark = 0xFFFF641A.toInt()
+        /** Light QR modules on a dark rounded tile. */
+        const val qrDark = 0xFFF2F1EE.toInt()
         const val qrTile = 0xFF1E1D25.toInt()
         const val qrLight = qrTile
     }

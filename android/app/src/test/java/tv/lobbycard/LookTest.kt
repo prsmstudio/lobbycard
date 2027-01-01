@@ -183,6 +183,29 @@ class LookTest {
         assertEquals(null, companionSlot(data, "host", Theme.COLOR, "B", lookSignature = sig))
         assertEquals("", companionSlot(data + ("renderedLook" to sig), "host", Theme.COLOR, "B", lookSignature = sig))
     }
+
+    @Test fun lookSectionResetKeepsOtherSectionsIntact() {
+        val custom = Look(
+            grain = 20, artworkOnly = true, boxStyle = BoxStyle(finish = BoxFinish.GLASS),
+            movieRatings = listOf("imdb", "rt_critics"), splitMovieRt = true,
+            tvRatings = listOf("tmdb")
+        )
+        val defaults = Look.DEFAULT
+        assertEquals(custom.copy(boxStyle = defaults.boxStyle), LookPage.BOXES.reset(custom))
+        assertEquals(custom.copy(artworkOnly = defaults.artworkOnly), LookPage.BACKDROP.reset(custom))
+        assertEquals(custom.copy(movieRatings = defaults.movieRatings, splitMovieRt = defaults.splitMovieRt),
+            LookPage.MOVIES.reset(custom))
+    }
+
+    @Test fun availabilityAndStreamingResetOnlyTheirOwnFields() {
+        val custom = Look(availability = Availability(region = "GB", dates = false,
+            streaming = false, purchases = true, limit = 5))
+        assertEquals(custom.copy(availability = custom.availability.copy(region = "", dates = true)),
+            LookPage.RELEASE.reset(custom))
+        assertEquals(custom.copy(availability = custom.availability.copy(streaming = true, purchases = false, limit = 3)),
+            LookPage.STREAMING.reset(custom))
+    }
+
     @Test fun defaultsKeepCurrentAppearance() {
         assertEquals(Look.DEFAULT, Look.parse(null))
         assertEquals("", Look.DEFAULT.signature())

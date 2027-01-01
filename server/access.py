@@ -59,7 +59,7 @@ place-items:center;min-height:100vh;margin:0}form{background:#111;border:1px sol
 border-radius:12px;padding:28px;width:min(360px,90vw)}h1{font-size:20px;margin:0 0 18px}
 input{width:100%;box-sizing:border-box;padding:10px;margin:8px 0;background:#1a1a1a;color:#eee;
 border:1px solid #333;border-radius:8px}button{width:100%;padding:10px;border:0;border-radius:8px;
-background:#f97316;color:#111;font-weight:600;cursor:pointer}.error{color:#fca5a5;
+background:#e8e6e1;color:#17171a;font-weight:600;cursor:pointer}.error{color:#fca5a5;
 font-size:13px;margin-top:8px}small{color:#777;display:block;margin-top:12px}</style></head>
 <body><form method="post"><h1>Lobbycard server</h1>{% if error %}<div class="error">{{ error }}</div>{% endif %}
 <input type="password" name="password" placeholder="Admin password" autocomplete="current-password" autofocus required>

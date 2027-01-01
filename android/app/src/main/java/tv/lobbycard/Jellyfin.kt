@@ -35,12 +35,19 @@ internal class Jellyfin(private val request: (Request) -> JSONObject) {
         return Account(url, token, user, device)
     }
 
-    fun login(address: String, username: String, password: String): Account {
+    fun login(address: String, username: String, password: String, emby: Boolean = false): Account {
         val url = base(address)
         val device = UUID.randomUUID().toString()
-        val reply = call("$url/Users/AuthenticateByName", device,
-            JSONObject().put("Username", username).put("Pw", password).toString())
-        return session(url, device, reply)
+        val body = JSONObject().put("Username", username).put("Pw", password).toString()
+        if (!emby) return session(url, device, call("$url/Users/AuthenticateByName", device, body))
+        val endpoint = if (url.substringAfterLast('/').equals("emby", ignoreCase = true)) url else "$url/emby"
+        val reply = request(Request.Builder().url("$endpoint/Users/AuthenticateByName")
+            .header("Authorization", headers(device).replaceFirst("MediaBrowser ", "Emby "))
+            .post(body.toRequestBody("application/json".toMediaType())).build())
+        val token = reply.getString("AccessToken")
+        val user = reply.getJSONObject("User").getString("Id")
+        require(token.isNotBlank() && user.isNotBlank())
+        return Account(endpoint, token, user, device)
     }
 
     /** Starts a Quick Connect pairing request. The code is typed into a signed-in Jellyfin client. */
@@ -80,11 +87,19 @@ internal class Jellyfin(private val request: (Request) -> JSONObject) {
 
     private fun pages(account: Account, path: String): Sequence<JSONObject> = sequence {
         var offset = 0
+        val emby = account.client.trimEnd('/').substringAfterLast('/').equals("emby", ignoreCase = true)
         do {
             val url = "${account.client}/$path&userId=${account.userId}&fields=ProviderIds" +
                 "&enableImages=false&enableUserData=false&limit=200&startIndex=$offset"
-            val page = request(Request.Builder().url(url)
-                .header("Authorization", headers(account.device) + ", Token=\"${account.access}\"").build())
+            val request = Request.Builder().url(url)
+            if (emby) {
+                request.header("X-Emby-Token", account.access)
+                    .header("X-Emby-Authorization",
+                        headers(account.device).replaceFirst("MediaBrowser ", "Emby "))
+            } else {
+                request.header("Authorization", headers(account.device) + ", Token=\"${account.access}\"")
+            }
+            val page = request(request.build())
             val items = page.getJSONArray("Items")
             if (items.length() == 0) break
             yieldAll(items.objects())

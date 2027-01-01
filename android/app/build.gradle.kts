@@ -47,9 +47,10 @@ android {
             "Invalid Simkl AUTH V2 Client ID"
         }
         buildConfigField("String", "SIMKL_CLIENT_ID", "\"$simklClientId\"")
-        for (service in listOf("TRAKT", "WETRAKR")) {
-            val id = providers.environmentVariable("LOBBYCARD_${service}_CLIENT_ID")
-                .orNull.orEmpty().trim()
+        for ((service, property) in mapOf("TRAKT" to "lobbycardTraktClientId",
+            "WETRAKR" to "lobbycardWeTrakrClientId")) {
+            val id = (providers.gradleProperty(property).orNull?.takeIf { it.isNotBlank() }
+                ?: providers.environmentVariable("LOBBYCARD_${service}_CLIENT_ID").orNull).orEmpty().trim()
             require(id.isEmpty() || id.matches(Regex("[A-Za-z0-9_-]{4,128}"))) {
                 "Invalid $service public client ID"
             }

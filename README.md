@@ -2,11 +2,11 @@
 
 Lobbycard turns movies and TV shows into an **Android TV screensaver** and rotating wallpapers for **Projectivy Launcher**. Choose full-screen artwork or add the title, runtime, ratings and more. Generate wallpapers on your TV or a self-hosted Docker server.
 
-[**Download Lobbycard 1.7.2 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.2/lobbycard-1.7.2.apk) · [Release notes and other APKs](https://github.com/prsmstudio/lobbycard/releases/tag/v1.7.2) · [Screensaver setup](docs/screensaver.md) · [Docker setup](server/README.md)
+[**Download Lobbycard 2.0.0-beta.1 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0-beta.1/lobbycard-2.0.0-beta.1.apk) · [Beta notes and other APKs](https://github.com/prsmstudio/lobbycard/releases/tag/v2.0.0-beta.1) · [Stable 1.7.2](https://github.com/prsmstudio/lobbycard/releases/tag/v1.7.2) · [Screensaver setup](docs/screensaver.md) · [Docker setup](server/README.md)
 
 ![Android TV home screen with Lobbycard’s The Godfather wallpaper behind the app row](docs/godfather-lobbycard.jpg)
 
-**Current version: 1.7.2.** If you use 0.9.x or 1.0.0, install 1.7.2 manually over the signed app once. If you use 1.0.1 or later, select the update banner or open **About Lobbycard → Check for updates** on the TV.
+**Current version: 2.0.0.** If you use 0.9.x or 1.0.0, install 2.0.0 manually over the signed app once. If you use 1.0.1 or later, select the update banner or open **About Lobbycard → Check for updates** on the TV.
 
 ## Quick start
 
@@ -23,18 +23,18 @@ Get a key from [TMDB account settings](https://www.themoviedb.org/settings/api).
 
 ### Android TV app
 
-1. Download the [universal APK](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.2/lobbycard-1.7.2.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
+1. Download the [universal beta APK](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0-beta.1/lobbycard-2.0.0-beta.1.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
 2. Open **Lobbycard → Accounts → TMDB** and enter your API key or read token.
-3. Choose **Mode → Standalone** or [connect to your server](#connect-the-tv-to-the-docker-server). Select a source under **Library**. In **Appearance → Customize look → Backdrop**, choose Color or Dark, save the look and generate your first batch.
+3. Choose **Mode** and select **Standalone**, or [connect to your server](#connect-the-tv-to-the-docker-server). Open **Library** to add and enable lists and optional filters. In **Appearance**, open **Backdrop** and choose Color or Dark, then generate your first batch.
 4. Open **Screensaver → Preview screensaver**, then **Set up on TV**. If your Google TV only offers Ambient Mode sources, follow the [screensaver guide](docs/screensaver.md). For launcher wallpapers, select **Lobbycard** as the wallpaper provider in Projectivy Launcher Premium.
 
-For Trakt, Simkl, WeTrakr or Plex, open **Accounts**, choose the service and scan its QR code. Approve the connection on your phone. The official APK includes the public client IDs for Trakt, Simkl and WeTrakr.
+For Trakt, Simkl or WeTrakr, open **Accounts**, choose the service and scan its QR code. Approve the connection on your phone. The official APK includes the public client IDs for Trakt, Simkl and WeTrakr.
 
 **Optional ADB install:** Enable network debugging on the TV, then run:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-1.7.2.apk
+adb install -r lobbycard-2.0.0-beta.1.apk
 ```
 
 ### Update on the TV
@@ -83,7 +83,7 @@ git clone https://github.com/prsmstudio/lobbycard.git
 cd lobbycard/server
 cp .env.example .env
 # Edit .env and set TMDB_BEARER_TOKEN (or TMDB_API_KEY).
-# MDBList, Trakt, Simkl, Jellyfin, and other feeds are optional.
+# Optional: MDBList (ratings), Trakt, Simkl, and Jellyfin.
 docker compose up -d --build
 ```
 
@@ -109,7 +109,7 @@ LAN installs have **no authentication** by default: use them only on a trusted L
 1. Start the server and make sure the TV is on the same network.
 2. In Lobbycard, select **Mode** and switch to **Server**.
 3. Enter the server address and host port, for example `192.168.1.20:5003` for the TrueNAS example above or `192.168.1.20:5000` for the source-build Compose file. For a remote server, enter its `https://` address and approve the pairing code in the server gallery.
-4. Set up TMDB on the TV under **Accounts**, choose a source, and select **Generate on server**.
+4. Set up TMDB on the TV under **Accounts**, open **Library** to add and enable lists, and select **Generate on server**.
 
 Server mode needs TMDB configured in both places: on the TV to browse lists and send titles, and in the server `.env` to fetch artwork and metadata. The server renders the wallpapers independently, and the TV downloads finished images into its preview and Projectivy rotation. Account credentials and Jellyfin actions stay on the TV.
 
@@ -117,26 +117,27 @@ If the server log ends with `Done — 0 wallpapers`, check the startup `[Sources
 
 ### Standalone mode (no server)
 
-Choose **Mode → Standalone** on the TV. Open **Accounts → TMDB** and enter a TMDB API key or read token. MDBList, Trakt, Simkl, WeTrakr, Letterboxd, Jellyfin, and Plex can be configured separately. Credentials are encrypted with Android Keystore and never included in the APK. Select a source and choose **Generate** to render on the TV.
+Choose **Mode** and select **Standalone** on the TV. Open **Accounts**, select **TMDB**, and enter a TMDB API key or read token. MDBList (ratings only), Trakt, Simkl, WeTrakr, Plex, Emby, and Jellyfin can be configured separately. Credentials are encrypted with Android Keystore and never included in the APK. Open **Library** to choose one or more lists and filters, then choose **Generate** to render on the TV.
 
 ## Features
 
-- **[On-demand server playback](android/README.md#on-demand-server-playback)**: Choose **Mode → Storage → On demand** to fetch wallpapers as Projectivy or the screensaver needs them. Recent images stay cached for offline playback.
-- **[Follow focused title](android/README.md#follow-focused-title)**: Turn this on in **Rotation** to match the wallpaper to the movie or show highlighted in Projectivy. Set a focus delay and optionally prepare Watch Next or app channels in advance. Server mode requires server 1.6.0 for new focused images.
-- **Screensaver**: Play downloaded or on-demand wallpapers in order or shuffle them. Choose crossfades or instant cuts and a duration from 10 seconds to 5 minutes.
+- **[Library and filters](android/README.md#library-and-filters)**: Add built-in feeds and saved lists in one place, mix enabled lists in a shuffled rotation, and set global or per-list filters. Changes apply at the next generation; Server mode needs no server update.
+- **[On-demand server playback](android/README.md#on-demand-server-playback)**: In **Mode**, set **Storage** to **On demand**, then generate to fetch wallpapers as Projectivy or the screensaver needs them. Recent images stay cached for offline playback.
+- **[Follow focused title](android/README.md#follow-focused-title)**: Turn this on in **Rotation** to match the wallpaper to the movie or show highlighted in Projectivy. Set a focus delay and optionally prepare Watch Next or app channels in advance in **Channels**. Server mode requires server 1.6.0 for new focused images.
+- **Screensaver**: Open **Screensaver** to play downloaded or on-demand wallpapers in order or shuffle them. Choose crossfades or instant cuts and a duration from 10 seconds to 5 minutes. Changes save automatically.
 - **Multiple backdrops**: In **Rotation → Backdrops per title**, choose 1 (default), 2, 3, 5 or 1 random. Batch size limits the total number of wallpapers. Update to server 1.5.0 before choosing extra or random backdrops in Server mode.
-- **Customize look**: Open **Appearance → Customize look**. On **Edit**, press Left or Right to choose a section and Down to adjust its settings. Save and generate wallpapers to apply.
-- **Backdrop**: **Artwork only** fills the screen with the original artwork and preserves your other settings. For independent control, switch off **Show information** to hide text and badges, or **Gradient** to remove shading and fill the screen at full brightness. With Gradient on, **Edit → Adjustments** controls artwork size, gradient strength and Color grain. A strength of 0% still keeps the original edge fade. Use server 1.4.0 or later for these controls.
+- **Customize look**: Open **Appearance** to see the live preview beside the section list. Select a section to adjust it, or choose **Enlarge preview** for a closer look. Changes save automatically and apply the next time you generate. **Reset** restores only the open section.
+- **Backdrop**: **Artwork only** fills the screen with the original artwork and preserves your other settings. For independent control, switch off **Show information** to hide text and badges, or **Gradient** to remove shading and fill the screen at full brightness. With Gradient on, **Adjustments** controls artwork size, gradient strength and Color grain. A strength of 0% still keeps the original edge fade. Use server 1.4.0 or later for these controls.
 - **Rating boxes**: Preview five glass and outline finishes up close or on the full wallpaper. Adjust corner radius, strength and tint. These settings also style release dates and streaming logos. Use server 1.3.0 for the updated Liquid glass finish.
 - **Availability**: Choose a country by name to see local movie releases, TV premieres, theatrical returns and countdowns. Under **Where to watch**, place up to five service logos before or after ratings. Availability data comes from JustWatch via TMDB.
 - **Rating fallback**: Set separate movie and TV targets and choose which providers can fill missing scores.
 - **Standalone or Server mode**: Render 4K or 1080p wallpapers on the TV, or connect to a Lobbycard server on your LAN or over HTTPS from a VPS.
-- **Sources**: TMDB, Trakt, Simkl, MDBList ratings and lists, WeTrakr, public Letterboxd lists and diary, Jellyfin, and Plex.
-- **[Custom lists](android/README.md#custom-lists)**: Add public links or browse personal lists, collections and playlists. Save TMDB Discover filters or scan **Manage on phone** to add lists from your phone. Letterboxd uses the same workflow.
-- **Per-list media choice**: Movies, TV series, or Both (with Mini Series for Letterboxd).
-- **TV-friendly UI**: D-pad controls, rounded menu cards with scrollable options and pinned actions, and QR-based account pairing.
+- **Sources**: TMDB, Trakt, Simkl, WeTrakr, Jellyfin, Emby, and Plex. MDBList adds rating badges only.
+- **[Custom lists](android/README.md#custom-lists)**: Add public links or browse personal lists, collections and playlists. Save TMDB Discover filters or scan **Manage on phone** to add lists from your phone.
+- **Per-list media choice**: Movies, TV series, or Both.
+- **TV-friendly UI**: A persistent settings rail with inline pages, D-pad controls, a live look preview, a shared bottom info box, and QR-based account pairing.
 - **Credentials**: The TV encrypts your credentials using Android Keystore and excludes them from backups. The APK contains no user credentials or client secrets.
-- **Rotation**: Projectivy controls wallpaper display; Lobbycard can refresh its title pool on a schedule and reuse cached wallpapers during outages.
+- **Rotation**: Projectivy controls wallpaper display; Auto-generate can refresh titles on a schedule and reuse cached wallpapers during outages. Channels prepares TV listings in advance.
 
 ## Repository layout
 

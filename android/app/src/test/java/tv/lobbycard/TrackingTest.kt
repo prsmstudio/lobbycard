@@ -82,6 +82,43 @@ class TrackingTest {
         assertEquals("device-1", account.device)
     }
 
+    @Test fun readsAccountDetailsStoredByVersion172() {
+        val keys = Vault.decodeStored(JSONObject("""{
+            "tmdb":"test-metadata",
+            "trakt":"test-trakt-client","traktAccess":"test-trakt-session",
+            "wetrakr":"test-wetrakr-client","wetrakrToken":"test-wetrakr-session",
+            "letterboxd":"test-viewer","plexToken":"test-plex-session"
+        }""")).withRatings("test-ratings")
+
+        assertEquals("test-trakt-client", keys.account("Trakt")?.client)
+        assertEquals("test-wetrakr-client", keys.account("WeTrakr")?.client)
+        assertNull(keys.account("Letterboxd"))
+        assertEquals("test-plex-session", keys.account("Plex")?.access)
+    }
+
+    @Test fun embySignInUsesTheServerApiAndKeepsAccountsSeparate() {
+        val api = Jellyfin { req ->
+            assertEquals("POST", req.method)
+            assertEquals("/base/emby/Users/AuthenticateByName", req.url.encodedPath)
+            assertTrue(req.header("Authorization")!!.startsWith("Emby "))
+            val buffer = Buffer()
+            req.body!!.writeTo(buffer)
+            val body = JSONObject(buffer.readUtf8())
+            assertEquals("viewer", body.getString("Username"))
+            assertEquals("example", body.getString("Pw"))
+            JSONObject("""{"User":{"Id":"42"},"AccessToken":"session"}""")
+        }
+
+        val emby = api.login("https://example.org/base/emby/", "viewer", "example", emby = true)
+        val trakt = Account("viewer", "session")
+        val keys = Credentials("sample", "").replace("Emby", emby)!!.replace("Trakt", trakt)!!
+        assertEquals("https://example.org/base/emby", emby.client)
+        assertEquals("session", emby.access)
+        assertSame(emby, keys.withRatings("ratings").account("Emby"))
+        assertSame(trakt, keys.replace("Emby", null)!!.account("Trakt"))
+        assertNull(keys.account(Source.JELLYFIN))
+    }
+
     @Test fun jellyfinQuickConnectDisabledAndExpiryExplainThemselves() {
         val disabled = Jellyfin { throw IOException("Check the provider credentials.") }
         try {
@@ -97,6 +134,19 @@ class TrackingTest {
         } catch (e: SourceError) {
             assertTrue(e.message!!.contains("expired"))
         }
+    }
+
+    @Test fun embyLibraryUsesSessionTokenAndReusesJellyfinItems() {
+        val id = "1234567890abcdef1234567890abcdef"
+        val api = Jellyfin { req ->
+            assertEquals(id, req.url.queryParameter("userId"))
+            assertEquals("emby-session", req.header("X-Emby-Token"))
+            assertTrue(req.header("X-Emby-Authorization")!!.startsWith("Emby "))
+            assertNull(req.header("Authorization"))
+            JSONObject("""{"Items":[{"Id":"$id","Type":"Movie","ProviderIds":{"Tmdb":8}}],"TotalRecordCount":1}""")
+        }
+        val account = Account("https://example.org/base/emby", "emby-session", id, "device-1")
+        assertEquals(listOf("movie/8"), api.library(account).map { it.path })
     }
 
     @Test fun jellyfinPagesAreUserScopedAndDeduplicatedByType() {
@@ -198,21 +248,19 @@ class TrackingTest {
         assertTrue(Source.TRAKT_HISTORY.requiresAccount)
         assertFalse(Source.SIMKL_TRENDING_WEEK.requiresAccount)
         assertTrue(Source.SIMKL_HISTORY.requiresAccount)
-        assertTrue(Source.MDBLIST_WATCHLIST.requiresAccount)
-        assertEquals("Mini Series", MediaFilter.SERIES.labelFor("Letterboxd"))
         assertEquals("TV series", MediaFilter.SERIES.labelFor("Trakt"))
-        assertEquals("Movies", MediaFilter.MOVIES.labelFor("Letterboxd"))
-        assertFalse(Source.LETTERBOXD_POPULAR.requiresAccount)
-        assertFalse(Source.LETTERBOXD_TOP.requiresAccount)
-        assertTrue(Source.LETTERBOXD_DIARY.requiresAccount)
-        assertTrue(Source.LETTERBOXD_WATCHLIST.requiresAccount)
-        assertTrue(Source.LETTERBOXD_LIST.requiresAccount)
-        assertEquals(listOf("TMDB", "Trakt", "Simkl", "MDBList", "WeTrakr", "Letterboxd", "Jellyfin", "Plex"),
+        assertEquals("Movies", MediaFilter.MOVIES.labelFor("Trakt"))
+        assertEquals("Movies & series", MediaFilter.BOTH.libraryLabelFor("TMDB"))
+        assertEquals("Series", MediaFilter.SERIES.libraryLabelFor("TMDB"))
+        assertEquals(listOf("TMDB", "Trakt", "Simkl", "WeTrakr", "Jellyfin", "Emby", "Plex"),
             Source.providers)
         assertTrue(Source.forProvider("Trakt").contains(Source.TRAKT_FAVORITES))
         assertTrue(Source.forProvider("TMDB").contains(Source.TMDB_UPCOMING))
-        assertTrue(Source.WETRAKR_TRENDING.requiresAccount)
-        assertTrue(Source.forProvider("WeTrakr").contains(Source.WETRAKR_WATCHED))
+        assertTrue(Source.JELLYFIN.requiresAccount)
+        assertTrue(Source.forProvider("Jellyfin").contains(Source.JELLYFIN_LIST))
+        assertTrue(Source.forProvider("WeTrakr").contains(Source.WETRAKR_CUSTOM))
+        assertTrue(Source.forProvider("Emby").contains(Source.EMBY_LIST))
+        assertTrue(Source.forProvider("Plex").contains(Source.PLEX_LIST))
     }
 
     @Test fun autoGenerateFollowsSelectedIntervals() {
@@ -272,24 +320,22 @@ class TrackingTest {
 
     @Test fun providerAccountsAreSeparateAndPreserveLegacyFields() {
         val base = Credentials("tmdb-key", "ratings-key")
-        assertEquals("ratings-key", base.account(Source.MDBLIST_WATCHLIST)?.client)
         assertEquals("tmdb-key", base.account(Source.TMDB_POPULAR)?.client)
-        val withList = base.replace(Source.MDBLIST_WATCHLIST, Account("new-key", ""))!!
-        assertEquals("tmdb-key", withList.tmdb)
-        assertEquals("new-key", withList.ratings)
-        val withLetterboxd = withList.replace(Source.LETTERBOXD_DIARY, Account("cinephile", ""))!!
-        val withPlex = withLetterboxd.replace(Source.PLEX_RECENT,
-            Account("https://plex.local:32400", "token", "serverId", "deviceId", issuer = "Home"))!!
-        assertEquals("cinephile", withPlex.account(Source.LETTERBOXD_DIARY)?.client)
-        assertEquals("Home", withPlex.account(Source.PLEX_LIBRARY)?.issuer)
-        assertNull(withPlex.trakt)
-        val withoutLetterboxd = withPlex.replace(Source.LETTERBOXD_DIARY, null)!!
-        assertNull(withoutLetterboxd.account(Source.LETTERBOXD_DIARY))
-        assertNotNull(withoutLetterboxd.plex)
-        val withoutMdblist = withoutLetterboxd.replace(Source.MDBLIST_WATCHLIST, null)!!
-        assertEquals("", withoutMdblist.ratings)
-        assertEquals("tmdb-key", withoutMdblist.tmdb)
-        assertNull(withoutMdblist.replace(Source.PLEX_LIBRARY, null)!!.plex)
+        val withRatings = base.withRatings("new-key")
+        assertEquals("tmdb-key", withRatings.tmdb)
+        assertEquals("new-key", withRatings.ratings)
+        val withTrakt = withRatings.replace(Source.TRAKT_HISTORY,
+            Account("client", "access", refresh = "refresh"))!!
+        assertEquals("client", withTrakt.account(Source.TRAKT_HISTORY)?.client)
+        assertNull(withTrakt.simkl)
+        val withJelly = withTrakt.replace(Source.JELLYFIN,
+            Account("https://jelly.local", "token", "user", "device"))!!
+        assertEquals("user", withJelly.account(Source.JELLYFIN)?.userId)
+        assertEquals("client", withJelly.account(Source.TRAKT_HISTORY)?.client)
+        assertNull(withJelly.replace(Source.TRAKT_HISTORY, null)!!.trakt)
+        assertNotNull(withJelly.replace(Source.TRAKT_HISTORY, null)!!.account(Source.JELLYFIN))
+        assertEquals("", withRatings.withRatings(null).ratings)
+        assertEquals("tmdb-key", withRatings.withRatings(null).tmdb)
     }
 
 }

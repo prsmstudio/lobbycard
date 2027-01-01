@@ -1,6 +1,6 @@
 # Lobbycard for Android TV
 
-**Lobbycard 1.7.2** supports Standalone and Server modes on Android TV 8.0 and
+**Lobbycard 2.0.0-beta.1** supports Standalone and Server modes on Android TV 8.0 and
 Fire OS 6 (Android 7.1) or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
 application has its own package, plugin UUID and settings screen.
@@ -14,22 +14,21 @@ and upgrades older official Test builds. Install beta updates manually from
 
 ## Install on Android TV
 
-### Install the release APK
+### Install the beta APK
 
-Download the signed universal [lobbycard-1.7.2.apk](https://github.com/prsmstudio/lobbycard/releases/download/v1.7.2/lobbycard-1.7.2.apk)
+Download the signed universal [lobbycard-2.0.0-beta.1.apk](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0-beta.1/lobbycard-2.0.0-beta.1.apk)
 on your TV and open it. If prompted, allow your downloader or file manager
 to install unknown apps. For an ADB install, enable network debugging on
 the TV and run:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-1.7.2.apk
+adb install -r lobbycard-2.0.0-beta.1.apk
 ```
 
 ### Update on the TV
 
-If you use 0.9.x or 1.0.0, install 1.7.2 manually over the signed app once to keep your settings.
-For subsequent releases, open **About → Check for updates** or select the
+Install beta updates manually from GitHub. For stable releases, open **About → Check for updates** or select the
 update banner. Choose **Download & install**, then **Install update**.
 If Android opens **Install unknown apps**, allow Lobbycard, return and select
 **Install update** again. Confirm the update in Android’s installer.
@@ -94,12 +93,12 @@ Premium and select Lobbycard under the launcher wallpaper provider settings.
 ### First run
 
 - **Standalone:** Press **Mode** to choose Standalone, open **Accounts →
-  TMDB**, and enter a TMDB API key or read token. Add optional accounts, choose
-  a source under **Library**, and select **Generate**. No server is required.
-- **Server:** Start the [Docker server](../server/README.md), choose
-  **Mode → Server**, enter the LAN server address and port such as
-  `192.168.1.20:5000`, set up TMDB on the TV, choose a source, and select
-  **Generate on server**. TMDB is needed in both places: on the TV to browse
+  TMDB**, and enter a TMDB API key or read token. Add optional accounts, open
+  **Library** to add and enable lists, and select **Generate**. No server is required.
+- **Server:** Start the [Docker server](../server/README.md), open **Mode**,
+  select **Server**, enter the LAN server address and port such as
+  `192.168.1.20:5000`, set up TMDB on the TV, open **Library** to add and enable lists,
+  and select **Generate on server**. TMDB is needed in both places: on the TV to browse
   lists and send titles, and in the server `.env` for artwork and metadata.
   MDBList is optional for titles sent from the TV, but server-generated feeds
   need an `MDBLIST_API_KEY` in `.env`.
@@ -111,21 +110,34 @@ NOTICE using `:app:assembleGithubDebug` and `:app:testGithubDebugUnitTest`.
 
 ## Use
 
-Press OK on **Mode** to switch. A successful preview activates the selected
-mode and theme for Projectivy. The saved server address survives mode changes.
+Settings uses a persistent category rail on the left. Focus a category to see
+its controls on the right, press Right or OK to enter them, and press Back to
+return focus to the rail while the controls stay visible. Inline pages use a
+shared back arrow and restore focus to the row that opened them.
 
-**Standalone:** Choose Accounts → TMDB and enter a TMDB API key or read token.
+Settings save as you change them. A successful generation activates the selected
+mode and theme for Projectivy. The server address survives mode changes.
+
+**Standalone:** Open **Accounts**, select **TMDB**, and enter a TMDB API key or read token.
 MDBList is a separate account with its own API key and supplies optional ratings
-plus Watchlist and Watched history lists. Updating TMDB replaces only the TMDB
-key and preserves a saved MDBList key; removing TMDB removes all saved accounts.
+only. Updating TMDB replaces only the TMDB key and preserves a saved MDBList key;
+removing TMDB removes all saved accounts.
 Credentials and paired server tokens are encrypted using Android Keystore and excluded from backups. Removal leaves
-cached images available. In **Appearance → Customize look → Backdrop**, switch
-between Color and Dark and choose **Save look**. In **Appearance**, choose
-4K (default) or 1080p. Choose the batch size in **Rotation**. Select Done, then Generate.
+cached images available. Open **Appearance**, select **Backdrop**, and switch
+between Color and Dark. Select **Resolution** in the same section list to choose
+4K (default) or 1080p. Open **Rotation** to choose the batch size, then choose
+**Generate**.
 The TV needs internet access to fetch
 lists from the selected service, artwork and ratings. It renders directly at the
 chosen resolution. COLOR includes fine grain in the blurred background, with softer
 monochrome grain in 1080p; DARK keeps a black background.
+
+Open **Appearance** to see the section list beside the live preview. Select a
+section to open its controls alongside the preview. Choose **Enlarge preview**
+for a closer look, then choose **Return to editing** or press Back to keep
+editing. Changes save as you adjust them and apply the next time you generate
+wallpapers. **Reset** in a section header returns only that section to its
+defaults.
 
 Open **Customize look → Rating boxes** to
 choose Frosted glass, Glass, Clear glass, Liquid glass or Clear + stroke.
@@ -133,7 +145,7 @@ Corner radius runs from square (0%) to fully rounded (100%). Strength
 adjusts the finish or outline opacity. Tint can be Bright or Dark. These
 settings also apply to release dates and the streaming box. Switch Preview
 between Close-up and Wallpaper to check the result. **Size & labels**
-controls the box size, provider names and text size. Save and regenerate
+controls the box size, provider names and text size. Regenerate
 to apply. Server mode needs server 1.2.2 or later for custom finishes.
 
 Under **Customize look → Availability**, press OK on **Region** and select
@@ -154,7 +166,7 @@ spot per service. Lobbycard prefers the main listing when it's available.
 **Rating fallback** is optional. Turn on **Use backups** and choose separate
 movie and TV minimums (initially three). Press OK to enable a backup and
 Left/Right to reorder it. If there aren't enough scores, only available ones
-appear. Save the look and regenerate to apply your changes.
+appear. Generate wallpapers again to apply your changes.
 
 **Rotation → Backdrops per title:** Choose 1 (the primary image), 2, 3, 5 or
 1 random. The random option avoids the previous image when alternatives exist.
@@ -170,14 +182,14 @@ both sets during generation. A smaller source can yield fewer wallpapers.
 Scheduled refreshes reuse eligible files, introduce one new title when
 available and fill vacancies. The previous set stays available during outages.
 
-Press OK on the source button. First choose a service, then its nested menu opens:
+Open **Library → Add a list**. First choose a service, then its nested menu opens:
 an Account row sits at the top and the service's lists are directly underneath.
-Each list cycles between Movies, TV series and Both with Left/Right; the bar under
-the row shows the choice. Press OK to select the list, or Back to cancel. Greyed
-lists need that service's account and become available after connecting it in the
-Account row or in **Manage accounts**. Account management remains available in
-both places without changing the source. Saved means credentials exist on this TV;
-the service may still require renewed access.
+Each list cycles between Movies, TV series and Both with Left/Right; the row
+shows the current choice. Press OK to add the list to Library, or Back to cancel.
+Greyed lists need that service's account and become available after connecting it
+in the Account row or in **Accounts**. Account management remains
+available in both places without changing the source. Saved means credentials
+exist on this TV; the service may still require renewed access.
 
 - **TMDB:** Weekly trending, Popular, Top rated, In cinemas and Upcoming. These
   lists use the TMDB key or read token and work with Movies, TV series or Both.
@@ -195,24 +207,15 @@ the service may still require renewed access.
   Simkl PIN flow are not upgraded automatically; reconnect Simkl once. Reconnect
   if access is revoked. The TV caches IDs, status and timestamps in app-private
   storage and checks for changes before syncing.
-- **MDBList:** Set an MDBList API key as its own account. The key supplies
-  ratings and the Watchlist and Watched history lists. Items missing a TMDB ID
-  are resolved from their IMDb or TVDB ID.
-- **WeTrakr:** Open Manage accounts → WeTrakr. Builds without an embedded ID
+- **MDBList:** Set an MDBList API key as its own account. It supplies optional
+  rating badges only and does not add library lists.
+- **WeTrakr:** Open **Accounts → WeTrakr**. Builds without an embedded ID
   first ask for an app client ID from WeTrakr (Settings → API). Scan the QR code or open the
   activation URL and approve the code. Trending and Popular need the app key;
   Watching, Waiting, Plan to Watch and Watched history also need the signed-in
-  account, whose refresh tokens rotate automatically.
-- **Letterboxd:** Set a public username to read Recent diary from the public RSS
-  feed, the Watchlist, and the member's public lists. Popular this week works
-  without a username. In **My lists**, choose **Official lists** for six curated Letterboxd lists (Top
-  500, Top 250 fans, Top 250 animated, Top 250 miniseries, movies everyone
-  should watch, and four favorites interviews), or **Add public list** for a custom
-  URL. Scan the QR code in **My lists** to manage lists from a phone on the
-  same Wi-Fi network. Entries are matched on TMDB; films count as Movies and any
-  television match as Mini Series, the series option shown for Letterboxd.
-  Letterboxd offers no official account list API for this use.
-- **Jellyfin:** Choose Manage accounts → Jellyfin (or the Account row in the
+  account, whose refresh tokens rotate automatically. **My lists** adds personal,
+  liked and followed lists.
+- **Jellyfin:** Open **Accounts → Jellyfin** (or the Account row in the
   Jellyfin menu). Sign in on the TV with the server URL (including scheme and
   port), username and password, or enter the URL and choose Quick connect: type the
   shown code into a signed-in Jellyfin client under Settings → Quick Connect and
@@ -220,19 +223,54 @@ the service may still require renewed access.
   transit; use only on a trusted LAN. Lobbycard encrypts the URL, user ID, device ID and
   session token and does not save the password. It scans movies and series visible
   to this user across libraries, using their TMDB IDs for artwork and metadata.
-  Items without those IDs are skipped. Removing access deletes local credentials;
-  revoke the session in Jellyfin to invalidate it on the server.
-- **Plex:** Choose Manage accounts → Plex (or the Account row in the Plex menu),
-  scan the QR code or open plex.tv/link, and enter the displayed code. Lobbycard
-  lists servers on the Plex account, selects an owned or first available server
-  and prefers a local connection. Library and Recently added read movies and
-  series with TMDB IDs; items without those IDs are skipped. Removing access
+  Collections and playlists are available under **My lists**. Items without those
+  IDs are skipped. Removing access deletes local credentials; revoke the session in
+  Jellyfin to invalidate it on the server.
+- **Emby:** Open **Accounts → Emby** and sign in with the server URL, username
+  and password. Lobbycard saves only the session, never the password. Library and
+  collections & playlists use the same Jellyfin-compatible scan with TMDB IDs.
+- **Plex:** Open **Accounts → Plex** (or the Account row in the Plex menu), open
+  plex.tv/link, and enter the displayed code. Lobbycard lists servers on the Plex
+  account, selects an owned or first available server and prefers a local
+  connection. Library, Recently added and Collections & playlists read movies
+  and series with TMDB IDs; items without those IDs are skipped. Removing access
   deletes local credentials; revoke the device in Plex to end its session.
-
 History covers the last 30 days. Watchlists have no watch-date cutoff. Tracking
 sources require TMDB IDs and available artwork. Changing source or the
 Movies/TV series/Both choice starts a new rotation after a successful render.
 Removing access leaves the cached wallpapers available.
+
+### Library and filters
+
+Open **Library** to manage everything used for generation. Built-in feeds and
+saved custom lists are equal entries: press Right or OK to enter the list
+controls, then open a list's details and use **Enabled** to turn it on or off.
+Choose **Add a list** to add another.
+Changes save immediately and
+apply at the next generation; they do not replace wallpapers already made.
+
+Enabled lists share one shuffled rotation. Each list has its own **Number of
+titles** cap (1–100), duplicates appear once, and lists take turns contributing
+titles before the combined pool is shuffled up to the existing batch limit.
+The first generation after upgrading from 1.7.2 enables only the list that was
+active before; other saved lists stay saved and off.
+
+**Global filters** apply to every list using them. Each list can switch
+**Filters** to **Custom filters** to replace the global rule set for that list
+only. Available fields are original language, country of origin, release date,
+minimum TMDB rating, minimum vote count, genre, certification and minimum
+popularity. Include and exclude sets can be combined; empty include means any
+value and exclude always wins. Genre matching uses TMDB genres plus topic
+keywords so one category works across movies and TV. Rating and votes use TMDB
+for every provider. One Library-wide certification country (default United
+States) is used for all certification filters; changing it asks for
+confirmation and clears certification values in every filter set.
+
+Titles missing metadata required by an active filter are excluded and counted
+per list. List details show the last generation result with selected, excluded
+and missing-metadata counts. With no list enabled, Library shows an empty state
+and Generate is disabled. Filtering runs on the TV before rendering, so it works
+the same in Standalone and Server modes with no server upgrade.
 
 ### Custom lists
 
@@ -249,9 +287,6 @@ remote and generate to apply. Each new provider’s QR link grants access to
   that menu over local HTTP until you leave it. Anyone with the link can manage
 its shortcuts while it’s open. Account credentials stay on the TV.
 
-- **MDBList → My lists:** Add an [MDBList public link](https://mdblist.com/lists/vladskz/latest-movies-releases)
-  or numeric list ID, or browse your own, shared and liked lists. Requires
-  the MDBList API key saved on the TV.
 - **TMDB → Public lists:** Enter a `themoviedb.org/list/…` link or list ID.
 - **TMDB → Discover:** Create, edit and save a movie or TV search. Choose
   genre and sort order, then optionally enter original language (`en`),
@@ -263,14 +298,8 @@ its shortcuts while it’s open. Account credentials stay on the TV.
   Trakt for personal and liked lists.
 - **Simkl → My lists:** Browse personal, followed and collaborative lists
   or enter a list ID. Simkl requires PRO or VIP for custom lists.
-- **WeTrakr → My lists:** Browse personal, liked and unlocked followed
-  lists, or enter a public list ID. Followed lists require WeTrakr VIP.
-- **Plex or Jellyfin → Collections & playlists:** Choose a collection or
-  video playlist. Episodes use their parent series when it can be identified.
-- **Letterboxd → My lists:** Add a public link, browse the six official lists
-  or choose **Browse my lists** with a saved username. The phone and TV both
-  offer Movies, Mini Series and Both. Scan a fresh QR code to replace an older
-  bookmarked phone address.
+- **Jellyfin → Collections & playlists:** Choose a collection or video
+  playlist. Episodes use their parent series when it can be identified.
 
 Each selection saves a shortcut on this TV. Removing a shortcut leaves the
 original list and current rotation intact. Manual generation and scheduled
@@ -282,20 +311,26 @@ list names and search settings from the TV.
 
 ### Connect by phone
 
-Open **Manage accounts** and select **Trakt**, **Simkl**, **WeTrakr** or
-**Plex**, or select Account at the top of that service’s library menu. Scan
+Open **Accounts** and select **Trakt** or **Simkl**, or select Account
+at the top of that service’s library menu. Scan
 the QR code or open the displayed address on your phone, enter the TV code and
 approve. The TV checks for approval automatically. Cancel stops checking.
 Request another code if it expires. Reconnecting replaces local access only
 after approval. Disconnect removes local access; revoke Lobbycard on the
 provider's website to invalidate its session.
 
-For direct pairing, set the public IDs in the build environment as
-`LOBBYCARD_TRAKT_CLIENT_ID` and `LOBBYCARD_WETRAKR_CLIENT_ID`. The TV pairs
-and renews directly with each provider. The Trakt QR opens the verification
+For direct pairing, set the Trakt public ID in the build environment as
+`LOBBYCARD_TRAKT_CLIENT_ID`. The TV pairs and renews directly with Trakt. The Trakt QR opens the verification
 page; enter the code shown on the TV. The Simkl AUTH V2 QR prefills the code.
 Without an embedded Trakt ID, builds configured with an activation host use
 that host for Trakt pairing and renewal. The wallpaper server is separate.
+
+**Accounts** also supports WeTrakr device pairing, Plex code pairing and Emby sign-in.
+Letterboxd scores are available through MDBList without a separate Letterboxd account.
+Trakt and WeTrakr can reuse a client ID from the existing account on the TV.
+For local builds, set the public IDs with `lobbycardTraktClientId` and
+`lobbycardWeTrakrClientId`, or use `LOBBYCARD_TRAKT_CLIENT_ID` and
+`LOBBYCARD_WETRAKR_CLIENT_ID` in the build environment.
 
 Developers: see [activation deployment](../server/auth/README.md). The public
 Simkl AUTH V2 Client ID is embedded with `lobbycardSimklClientId` in
@@ -336,24 +371,24 @@ certificate; LAN servers keep working over HTTP without authentication.
 The TV caches all available matches for preview and rotation.
 The server still sends a 4K JPEG. In 1080p mode the TV downsizes it before
 caching, so the download size stays the same.
-Press Right to focus the preview, Up/Down to browse, then OK for full screen.
-Back returns to setup.
+In **Generate**, press Right to enter the controls, then press Up to focus the
+preview. Use Up/Down to browse the saved wallpapers and OK for full screen.
+Up/Down also browses in full screen. Back returns to Generate on the wallpaper
+you last viewed.
 In Projectivy Premium choose Lobbycard under the launcher wallpaper settings.
 Projectivy receives the cached batch in both modes.
-Under **Rotation**, Refresh titles cycles through 10 minutes
-(default), 30 minutes, 1 hour, 6 hours and Manual. Auto-generate cycles through
-Every 12 hours, Every 24 hours (default), Every other day, Every 7 days and
-Off. Done saves both intervals for both modes. The provider requests fresh
-artwork on the first Projectivy call after the Refresh interval. When
-Auto-generate is due, the TV fetches a fresh list and renders locally or sends
-the new selection to the server. Ordinary server refreshes reuse the saved IDs. Projectivy
-sets the display interval for cached images. Cached titles remain available
-during outages. In the server gallery, **Regenerate last batch** replays the
-last TV selection (IDs, theme and family filter) without needing server feeds.
+Under **Rotation**, Auto-generate cycles through Every 12 hours, Every 24 hours
+(default), Every other day, Every 7 days and Off, and applies to both modes.
+When Auto-generate is due, the TV fetches a fresh list and renders locally or
+sends the new selection to the server. Ordinary server refreshes reuse the
+saved IDs. Projectivy sets the display interval for cached images. Cached
+titles remain available during outages. In the server gallery,
+**Regenerate last batch** replays the last TV selection (IDs, theme and family
+filter) without needing server feeds.
 Refresh the preview to fetch another sample immediately.
 
 Open **About** to check the latest stable GitHub release. The update banner
-above the preview opens the same screen. See [Update on the TV](#update-on-the-tv).
+in Generate opens the same screen. See [Update on the TV](#update-on-the-tv).
 
 For optional Jellyfin actions the server sends `jellyfin://items/<id>`.
 Lobbycard converts the ID into an explicit Jellyfin Android TV `ItemId`
@@ -368,10 +403,10 @@ the TV. In Server mode, update the server to 1.6.0 or later for new images.
 1. Open **Rotation → Follow focused title** and turn it on. It starts off.
 2. Choose **Focus delay**: Instant or 100–500 ms in 100 ms steps. The default
    is 300 ms. A longer delay skips more titles as you scroll.
-3. Optionally open **Channels**, allow TV listings access, then select
+3. Optionally open the **Channels** category, allow TV listings access, then select
    **Watch Next** or open an app to enable individual channels. Choose 3, 5
-   (default), 10 or 15 **Items per channel**. Select **Done** in each menu,
-   including Rotation, to start preparing images in the background.
+   (default), 10 or 15 **Items per channel**. Lobbycard starts preparing images
+   in the background as you make changes.
 
 Projectivy supplies the highlighted title on compatible movie and series
 cards. Returning to apps resumes normal rotation. Lobbycard can follow cards
@@ -396,9 +431,9 @@ the same selection in server-generated batches and focused Projectivy artwork.
 
 ## On-demand server playback
 
-In **Mode**, leave **Render wallpapers** on **Server** and change **Storage**
-from **Download all** to **On demand**. Select **Done**, then **Generate on
-server** to apply it. This works with the existing Server mode API.
+In **Mode**, leave **Render wallpapers** on **Server**, change **Storage** from
+**Download all** to **On demand**, then select **Generate
+on server** to apply it. This works with the existing Server mode API.
 
 The TV prepares up to four ready wallpapers first. Projectivy and the
 screensaver can request other wallpapers as they need them. Lobbycard
@@ -414,8 +449,8 @@ generate again.
 
 Generate wallpapers in either mode, then open **Screensaver**. Choose a duration
 from 10 seconds to 5 minutes, Crossfade or Cut, and shuffle on or off. Preview
-plays saved wallpapers with the selected options. Done saves the options.
-**Set up on TV** saves and opens the setup guide. The system controls idle
+plays saved wallpapers with the selected options. Changes save automatically.
+**Set up on TV** opens the setup guide. The system controls idle
 activation. See [Google TV setup and restoration](../docs/screensaver.md) if
 your TV hides the screensaver picker.
 

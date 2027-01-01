@@ -251,11 +251,11 @@ async function signOut() {
   .btn {{ padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer;
           font-size: 13px; font-weight: 500; transition: opacity .15s; }}
   .btn:hover {{ opacity: 0.75; }}
-  .btn-primary   {{ background: #3b82f6; color: white; }}
+  .btn-primary   {{ background: #e8e6e1; color: #17171a; }}
   .btn-secondary {{ background: #1e1e1e; color: #ccc; }}
   .btn-danger    {{ background: #7f1d1d; color: #fca5a5; }}
   .btn-delete    {{ background: #1e1e1e; color: #f87171; font-size: 12px; padding: 6px 12px; }}
-  .btn-exclude   {{ background: #1e1e1e; color: #fbbf24; font-size: 12px; padding: 6px 12px; }}
+  .btn-exclude   {{ background: #1e1e1e; color: #e8e6e1; font-size: 12px; padding: 6px 12px; }}
   .btn-excluded  {{ background: #1e1e1e; color: #6b7280; font-size: 12px; padding: 6px 12px; }}
   #status {{ padding: 0 32px 12px; font-size: 13px; color: #888; min-height: 20px; }}
   .excl-bar {{ padding: 0 32px 16px; font-size: 13px; color: #6b7280; display: flex; align-items: center; gap: 12px; }}

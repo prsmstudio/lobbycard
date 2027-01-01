@@ -7,55 +7,14 @@ import org.json.JSONObject
 
 internal enum class ListSection(val label: String) {
     PERSONAL("Browse my lists"), LIKED("Liked lists"), FOLLOWED("Followed lists"),
-    COLLECTIONS("Collections"), PLAYLISTS("Video playlists"), OFFICIAL("Official lists")
+    COLLECTIONS("Collections"), PLAYLISTS("Video playlists")
 }
 
 /** Uses the TV's authenticated, size-limited transport for both browsing and generation. */
 internal class ProviderLists(private val account: Account, private val send: (Request) -> String) {
-    private fun mdb(path: String, params: Map<String, String> = emptyMap()): String {
-        val url = "https://api.mdblist.com/lists/".toHttpUrl().newBuilder().addPathSegments(path)
-            .addQueryParameter("apikey", account.client)
-        params.forEach { (k, v) -> url.addQueryParameter(k, v) }
-        return send(Request.Builder().url(url.build()).build())
-    }
-
     private fun named(row: JSONObject): LibraryList? {
         val id = row.optLong("id")
         return if (id > 0) LibraryList("$id", row.text("name").ifBlank { "List $id" }) else null
-    }
-
-    fun mdbLists(liked: Boolean): List<LibraryList> {
-        if (!liked) return JSONArray(mdb("user", mapOf("include_shared" to "true"))).objects().mapNotNull(::named)
-        return buildList {
-            for (offset in 0 until 10000 step 100) {
-                val page = JSONObject(mdb("liked", mapOf("limit" to "100", "offset" to "$offset")))
-                val rows = page.getJSONArray("lists").objects()
-                addAll(rows.mapNotNull(::named))
-                if (rows.size < 100) break
-            }
-        }
-    }
-
-    fun mdbItems(key: String): List<TitleId> {
-        require(listKey("MDBList", key) == key)
-        val found = linkedSetOf<TitleId>()
-        val cursors = mutableSetOf<String>()
-        var cursor = ""
-        while (cursors.add(cursor) && cursors.size <= 100) {
-            val params = mutableMapOf("extended" to "ids_only", "limit" to "1000")
-            if (cursor.isNotEmpty()) params["cursor"] = cursor
-            val page = JSONObject(mdb("$key/items", params))
-            for (kind in listOf("movies", "shows")) {
-                for (item in page.optJSONArray(kind).objects()) {
-                    val id = item.optInt("tmdb", item.optJSONObject("ids")?.optInt("tmdb") ?: 0)
-                    if (id > 0 && item.optInt("adult") != 1 && !item.optBoolean("adult"))
-                        found.add(TitleId(kind == "movies", id))
-                }
-            }
-            cursor = page.optJSONObject("pagination")?.text("next_cursor").orEmpty()
-            if (cursor.isBlank()) break
-        }
-        return found.toList()
     }
 
     private fun trakt(owner: String, id: String? = null, page: Int = 1, liked: Boolean = false): List<JSONObject> {

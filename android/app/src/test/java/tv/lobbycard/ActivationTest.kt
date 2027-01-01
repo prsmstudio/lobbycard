@@ -40,7 +40,7 @@ class ActivationTest {
         }
     }
 
-    @Test fun unifiedOrangeOnDarkQrDecodes() {
+    @Test fun unifiedQrOnDarkTileDecodes() {
         val url = "http://192.168.1.20:8765"
         val side = 146
         val pair = Pairing("manage", url, "", "", 0, 0)

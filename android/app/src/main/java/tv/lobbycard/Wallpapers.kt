@@ -192,9 +192,12 @@ object Wallpapers {
         val artwork = ArtworkSelection.saved(before["artworkSelection"] as? String)
         val familyOnly = saved.getBoolean("familyOnly", false)
         val excluded = saved.getStringSet("excludedTitles", emptySet())?.toSet() ?: emptySet()
-        // Scheduled generation and in-flight server jobs use the last accepted selection.
-        val list = if (source.custom) selectedList ?: LibraryList.applied(saved, source) else null
-        val sourceDetail = list?.json()?.toString().orEmpty()
+        // Library changes apply to the next generation; in-flight server jobs keep their titles.
+        val library = LibraryStore.load(saved)
+        val sourceDetail = library.fingerprint
+        val activeEntry = library.enabled.firstOrNull()
+        val storedSource = activeEntry?.source ?: source
+        val storedMedia = activeEntry?.media ?: media
         // Imports belong to the accepted job, even if the user edits Look during sync.
         val today = java.time.LocalDate.now().toString()
         val look = Look.parse(before[when {
@@ -227,10 +230,32 @@ object Wallpapers {
         try {
             fun loadTitles(count: Int): Pair<Catalog, List<TitleId>> {
                 if (!Vault.configured(c)) throw SourceError("Set up TMDB first.")
+                if (library.enabled.isEmpty()) throw SourceError("Enable a list in Library first.")
                 val catalog = Catalog(Vault.load(c))
-                val pool = catalog.titles(c, source, count, media, look, list)
-                if (pool.isEmpty()) throw SourceError("No eligible titles in ${source.display}.")
-                return catalog to pool
+                val cache = LibraryFactsCache(File(c.filesDir, "library_facts.json"))
+                val lists = library.enabled.map { entry ->
+                    val candidates = catalog.titles(c, entry.source, candidateFetchCount(entry.titleCap),
+                        entry.media, look, entry.list)
+                    LibraryCandidateList(entry, candidates)
+                }
+                val plan = try {
+                    planLibrary(lists, library.globalFilters, count.coerceIn(1, 100),
+                        library.certificationCountry) { id ->
+                        cache.get(id.path) ?: catalog.facts(id).also { cache.put(id.path, it) }
+                    }
+                } finally {
+                    cache.save()
+                }
+                LibraryReportStore.save(saved, plan.reports)
+                if (plan.titles.isEmpty()) {
+                    throw SourceError(when {
+                        plan.missingMetadata > 0 ->
+                            "No titles match the filters. ${plan.missingMetadata} skipped for missing metadata."
+                        plan.excluded > 0 -> "No titles match the filters."
+                        else -> "No eligible titles in Library."
+                    })
+                }
+                return catalog to plan.titles.shuffled()
             }
             if (mode == Mode.SERVER) {
                 val server = Server(address, theme, familyOnly, ServerTokens.get(c, address), look)
@@ -252,14 +277,16 @@ object Wallpapers {
                     }
                     if (stop) throw SourceError("Cancelled. Previous wallpapers kept.")
                     if (pool.isEmpty()) throw SourceError("No artwork available. Try another source.")
-                    val job = server.generate(pool, "${source.display} · ${media.labelFor(source.provider)}")
+                    val jobLabel = if (library.enabled.size == 1) library.enabled.single().title
+                        else "Library · ${library.enabled.size} lists"
+                    val job = server.generate(pool, jobLabel)
                     val paths = org.json.JSONObject().apply { pool.forEach { put(it.artworkKey, it.action.orEmpty()) } }
                     val now = System.currentTimeMillis()
                     saved.edit().putString("mode", mode.name).putString("address", address)
                         .putString(ServerPlayback.JOB_STORAGE, storage.name)
                         .putString("theme", theme.name).putString("resolution", size.name)
-                        .putString("source", source.name).putString("sourceDetail", sourceDetail)
-                        .putString("sourceMedia", media.name).putInt("batch", limit)
+                        .putString("source", storedSource.name).putString("sourceDetail", sourceDetail)
+                        .putString("sourceMedia", storedMedia.name).putInt("batch", limit)
                         .putLong("attempt", now).apply { if (!updateDates) putLong("generatedAt", now) }
                         .putBoolean("dateJob", updateDates)
                         .putString("serverLook", lookSignature)
@@ -316,8 +343,8 @@ object Wallpapers {
                         TitleId.fromArtworkKey(path, card.action)
                     }
                 } else loadTitles(if (familyOnly) maxOf(limit * 3, 40) else limit)
-                val reusable = if (automatic && before["mode"] == mode.name && before["source"] == source.name &&
-                    (before["sourceMedia"] ?: MediaFilter.BOTH.name) == media.name &&
+                val reusable = if (automatic && before["mode"] == mode.name && before["source"] == storedSource.name &&
+                    (before["sourceMedia"] ?: MediaFilter.BOTH.name) == storedMedia.name &&
                     (before["sourceDetail"] ?: "") == sourceDetail &&
                     sameRender &&
                     before["theme"] == theme.name && before["resolution"] == size.name) old else emptyList()
@@ -368,7 +395,7 @@ object Wallpapers {
             }
             if (stop) throw SourceError("Cancelled. Previous wallpapers kept.")
             if (cards.isEmpty()) throw SourceError(if (filteredOut > 0)
-                "No matching titles in ${source.display}. Try another source or ratings setting."
+                "No matching titles in Library. Try different filters or ratings settings."
                 else "No artwork available. Try another source.")
             val now = System.currentTimeMillis()
             val edit = prefs(c).edit().apply {
@@ -380,9 +407,9 @@ object Wallpapers {
                 remove("serverSource").remove("serverSourceLabel")
             }
                 .putString("mode", mode.name).putString("theme", theme.name)
-                .putString("source", source.name)
+                .putString("source", storedSource.name)
                 .putString("sourceDetail", sourceDetail)
-                .putString("sourceMedia", media.name)
+                .putString("sourceMedia", storedMedia.name)
                 .putString("resolution", size.name)
                 .putString("renderedLook", lookSignature)
                 .putInt("renderRevision", renderRevision)
@@ -428,12 +455,10 @@ object Wallpapers {
         val autoHours = p.getInt("autoGenerate", 24)
         val lastGenerated = p.getLong("generatedAt", p.getLong("attempt", 0L))
         val autoDue = autoGenerateDue(autoHours, lastGenerated, now)
-        val minutes = p.getInt("interval", 10)
-        val refreshDue = streamed == null && minutes > 0 && now - p.getLong("attempt", 0L) >= minutes * 60_000L
         val today = java.time.LocalDate.now().toString()
         val datesDue = !autoDue && now - p.getLong("dateAttempt", 0) >= 600_000L &&
             (streamed?.images?.any { it.card.stale(today) } ?: cachedCards(p.all).any { it.stale(today) })
-        if (!autoDue && !refreshDue && !datesDue) return
+        if (!autoDue && !datesDue) return
         p.edit().apply {
             putLong("attempt", now)
             if (autoDue) putLong("generatedAt", now)
@@ -441,7 +466,6 @@ object Wallpapers {
         }.apply()
         val mode = Mode.valueOf(p.getString("mode", Mode.SERVER.name)!!)
         val theme = Look.theme(p.all, useRendered = datesDue || (mode == Mode.SERVER && !autoDue))
-        LetterboxdLists.migrate(c)
         val source = Source.valueOf(prefs(c).getString("source", Source.TRENDING.name)!!)
         val size = Resolution.valueOf(p.getString("resolution", Resolution.UHD.name)!!)
         val media = runCatching { MediaFilter.valueOf(p.getString("sourceMedia", MediaFilter.BOTH.name)!!) }

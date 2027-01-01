@@ -6,7 +6,7 @@
   <title>Lobbycard · Manage lists</title>
   <style>
     :root { color-scheme: dark; --bg:#0d0c12; --surface:#19171e; --field:#24222b;
-      --border:#423e4c; --text:#faf6f1; --muted:#beb8c4; --accent:#ff762d; --ink:#1b1009; --alert:#ffaaa5; }
+      --border:#423e4c; --text:#faf6f1; --muted:#beb8c4; --accent:#e8e6e1; --ink:#17171a; --alert:#ffaaa5; }
     * { box-sizing:border-box }
     [hidden] { display:none !important }
     body { margin:0; font:16px/1.45 Inter,system-ui,sans-serif; color:var(--text); background:var(--bg) }
@@ -151,7 +151,6 @@
     }
   }
   function setup() {
-    if (state.provider === 'Letterboxd') media.SERIES = 'Mini Series';
     $('heading').textContent = state.provider + (state.discover ? ' Discover' : ' lists');
     $('editor').hidden = !state.example && !state.discover;
     $('urlField').hidden = !state.example;

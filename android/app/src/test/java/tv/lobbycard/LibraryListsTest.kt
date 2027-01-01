@@ -34,48 +34,6 @@ class LibraryListsTest {
         assertEquals(TitleId(true, 10, "jellyfin://items/$id"), api.library(user, api.lists(user, false).single().key).single())
     }
 
-    @Test fun plexCollectionsAndPlaylistsResolveVideoAndEpisodeParents() {
-        val user = Account("https://example.org", "fixture")
-        val api = Plex {
-            val rows = when (it.url.encodedPath) {
-                "/library/sections" -> """<Directory type="movie" key="1"/>"""
-                "/library/sections/1/collections" -> """<Directory title="Films" ratingKey="7"/>"""
-                "/library/collections/7/items" -> """<Video type="movie"><Guid id="tmdb://12"/></Video>"""
-                "/playlists" -> """<Playlist ratingKey="5" title="Shows" playlistType="video"/>"""
-                "/playlists/5/items" -> """<Video type="episode" grandparentRatingKey="16"/>"""
-                "/library/metadata/16" -> """<Directory type="show"><Guid id="tmdb://3"/></Directory>"""
-                else -> error("Unexpected path")
-            }
-            "<MediaContainer>$rows</MediaContainer>"
-        }
-        assertEquals(TitleId(true, 12), api.listItems(user, api.lists(user, false).single().key).single())
-        assertEquals(TitleId(false, 3), api.listItems(user, api.lists(user, true).single().key).single())
-    }
-
-    @Test fun mdbPublicListUsesCursorsAndSeparateMovieAndShowIds() {
-        var calls = 0
-        val api = ProviderLists(Account("fixture", "")) {
-            assertEquals("api.mdblist.com", it.url.host)
-            when (it.url.encodedPath) {
-                "/lists/user" -> """[{"id":42,"name":"New releases"}]"""
-                "/lists/liked" -> """{"lists":[{"id":43,"name":"Liked"}]}"""
-                "/lists/person/my-list/items" -> {
-                    assertEquals("ids_only", it.url.queryParameter("extended"))
-                    if (++calls == 1) """{"movies":[{"tmdb":7}],"pagination":{"next_cursor":"a+b"}}"""
-                    else {
-                        assertEquals("a+b", it.url.queryParameter("cursor"))
-                        """{"movies":[{"tmdb":7}],"shows":[{"ids":{"tmdb":7}},{"tmdb":0}],"pagination":{"next_cursor":"a+b"}}"""
-                    }
-                }
-                else -> error("Unexpected path")
-            }
-        }
-        assertEquals("42", api.mdbLists(false).single().key)
-        assertEquals("43", api.mdbLists(true).single().key)
-        assertEquals(listOf(TitleId(true, 7), TitleId(false, 7)), api.mdbItems("person/my-list"))
-        assertEquals(2, calls)
-    }
-
     @Test fun traktUsesListIdsAndIgnoresPeople() {
         val api = ProviderLists(Account("fixture", "test", refresh = "unused")) {
             when (it.url.encodedPath) {
@@ -107,31 +65,13 @@ class LibraryListsTest {
         assertTrue(runCatching { api.simklItems("1") }.exceptionOrNull()?.message.orEmpty().contains("PRO"))
     }
 
-    @Test fun weTrakrSeparatesPublicAndOwnItems() {
-        val account = Account("fixture", "test")
-        val api = WeTrakrApi {
-            200 to when (it.url.encodedPath) {
-                "/sync/lists" -> """[{"name":"One","id":7},{"id":4,"locked":true}]"""
-                "/sync/lists/liked", "/sync/lists/followed" -> """[{"name":"Public","id":9}]"""
-                "/sync/lists/7/items", "/lists/9/items/all" -> """[{"type":"show","ids":{"tmdb":{"id":11}}}]"""
-                else -> error("Unexpected path")
-            }
-        }
-        assertEquals(listOf(TitleId(false, 11)), api.listItems(account, api.lists(account).single().key))
-        assertEquals("9", api.lists(account, ListSection.LIKED).single().key)
-        assertEquals("9", api.lists(account, ListSection.FOLLOWED).single().key)
-        assertEquals(listOf(TitleId(false, 11)), api.listItems(account, "9"))
-    }
-
     @Test fun linksOnlyProduceProviderIds() {
-        assertEquals("vladskz/latest-movies-releases",
-            listKey("MDBList", "https://mdblist.com/lists/vladskz/latest-movies-releases/?sort=rank"))
         assertEquals("162", listKey("TMDB", "www.themoviedb.org/list/162-sci-fi?language=nl"))
         assertEquals("user/noir", listKey("Trakt", "https://trakt.tv/users/user/lists/noir"))
         assertEquals("47", listKey("Simkl", "47"))
-        assertEquals("812", listKey("WeTrakr", "812"))
-        for (bad in listOf("https://other.example/lists/x/y", "../x", "a/..", "a/%2f", "share/private",
-            "https://mdblist.com@invalid.example/lists/a/b")) assertNull(listKey("MDBList", bad))
+        assertEquals("58", listKey("WeTrakr", "https://wetrakr.com/lists/58-test"))
+        for (bad in listOf("https://other.example/lists/x/y", "../x", "a/..", "a/%2f",
+            "https://trakt.tv@invalid.example/users/a/lists/b")) assertNull(listKey("Trakt", bad))
         assertNull(listKey("TMDB", "https://www.themoviedb.org/movie/12"))
     }
 

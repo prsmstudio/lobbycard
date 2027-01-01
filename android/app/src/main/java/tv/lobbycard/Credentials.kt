@@ -14,32 +14,44 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal class Credentials(val tmdb: String, val ratings: String,
     val trakt: Account? = null, val simkl: Account? = null, val jellyfin: Account? = null,
-    val letterboxd: Account? = null, val plex: Account? = null, val wetrakr: Account? = null) {
+    val wetrakr: Account? = null, val emby: Account? = null,
+    val plex: Account? = null) {
     init { require(tmdb.isNotBlank()) }
 
-    fun account(source: Source): Account? = when (source.provider) {
+    private fun copy(
+        tmdb: String = this.tmdb, ratings: String = this.ratings,
+        trakt: Account? = this.trakt, simkl: Account? = this.simkl, jellyfin: Account? = this.jellyfin,
+        wetrakr: Account? = this.wetrakr, emby: Account? = this.emby,
+        plex: Account? = this.plex
+    ) = Credentials(tmdb, ratings, trakt, simkl, jellyfin, wetrakr, emby, plex)
+
+    fun account(source: Source): Account? = account(source.provider)
+
+    fun account(provider: String): Account? = when (provider) {
         "TMDB" -> Account(tmdb, ratings)
         "Trakt" -> trakt
         "Simkl" -> simkl
         "Jellyfin" -> jellyfin
-        "MDBList" -> ratings.takeIf { it.isNotBlank() }?.let { Account(it, "") }
-        "Letterboxd" -> letterboxd
-        "Plex" -> plex
         "WeTrakr" -> wetrakr
+        "Emby" -> emby
+        "Plex" -> plex
         else -> null
     }
 
-    fun replace(source: Source, value: Account?): Credentials? = when (source.provider) {
-        "TMDB" -> value?.let { Credentials(it.client, it.access, trakt, simkl, jellyfin, letterboxd, plex, wetrakr) }
-        "Trakt" -> Credentials(tmdb, ratings, value, simkl, jellyfin, letterboxd, plex, wetrakr)
-        "Simkl" -> Credentials(tmdb, ratings, trakt, value, jellyfin, letterboxd, plex, wetrakr)
-        "Jellyfin" -> Credentials(tmdb, ratings, trakt, simkl, value, letterboxd, plex, wetrakr)
-        "MDBList" -> Credentials(tmdb, value?.client.orEmpty(), trakt, simkl, jellyfin, letterboxd, plex, wetrakr)
-        "Letterboxd" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, value, plex, wetrakr)
-        "Plex" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, letterboxd, value, wetrakr)
-        "WeTrakr" -> Credentials(tmdb, ratings, trakt, simkl, jellyfin, letterboxd, plex, value)
+    fun replace(source: Source, value: Account?): Credentials? = replace(source.provider, value)
+
+    fun replace(provider: String, value: Account?): Credentials? = when (provider) {
+        "TMDB" -> value?.let { copy(tmdb = it.client, ratings = it.access) }
+        "Trakt" -> copy(trakt = value)
+        "Simkl" -> copy(simkl = value)
+        "Jellyfin" -> copy(jellyfin = value)
+        "WeTrakr" -> copy(wetrakr = value)
+        "Emby" -> copy(emby = value)
+        "Plex" -> copy(plex = value)
         else -> null
     }
+
+    fun withRatings(value: String?) = copy(ratings = value.orEmpty())
 }
 
 internal class Account(val client: String, val access: String, val userId: String = "", val device: String = "",
@@ -71,13 +83,12 @@ internal object Vault {
             .put("simklIssuer", credentials.simkl?.issuer)
             .put("jellyfin", credentials.jellyfin?.client).put("session", credentials.jellyfin?.access)
             .put("user", credentials.jellyfin?.userId).put("device", credentials.jellyfin?.device)
-            .put("letterboxd", credentials.letterboxd?.client)
+            .put("wetrakr", credentials.wetrakr?.client).put("wetrakrToken", credentials.wetrakr?.access)
+            .put("wetrakrRefresh", credentials.wetrakr?.refresh).put("wetrakrExpires", credentials.wetrakr?.expires)
+            .put("emby", mediaAccount(credentials.emby))
             .put("plex", credentials.plex?.client).put("plexToken", credentials.plex?.access)
             .put("plexUser", credentials.plex?.userId).put("plexDevice", credentials.plex?.device)
             .put("plexName", credentials.plex?.issuer)
-            .put("wetrakr", credentials.wetrakr?.client).put("wetrakrToken", credentials.wetrakr?.access)
-            .put("wetrakrRefresh", credentials.wetrakr?.refresh)
-            .put("wetrakrExpires", credentials.wetrakr?.expires)
             .toString().encodeToByteArray()
         val encrypted = try { cipher.doFinal(bytes) } finally { bytes.fill(0) }
         val out = file(c)
@@ -98,25 +109,40 @@ internal object Vault {
         cipher.init(Cipher.DECRYPT_MODE, store.getKey(alias, null), GCMParameterSpec(128, data, 0, 12))
         val bytes = cipher.doFinal(data, 12, data.size - 12)
         return try {
-            val obj = JSONObject(bytes.decodeToString())
-            fun account(key: String, value: String) = if (obj.has(key))
-                Account(obj.getString(key), obj.getString(value)) else null
-            Credentials(obj.getString("tmdb"), obj.optString("ratings"),
-                if (obj.has("traktAccess")) Account(obj.getString("trakt"), obj.getString("traktAccess"),
-                    refresh = obj.optString("refresh"), expires = obj.optLong("expires"), issuer = obj.optString("issuer"))
-                else account("trakt", "username"),
-                if (obj.has("simkl")) Account(obj.getString("simkl"), obj.getString("token"),
-                    refresh = obj.optString("simklRefresh"), expires = obj.optLong("simklExpires"),
-                    issuer = obj.optString("simklIssuer")) else null,
-                if (obj.has("jellyfin")) Account(obj.getString("jellyfin"), obj.getString("session"),
-                    obj.getString("user"), obj.getString("device")) else null,
-                obj.optString("letterboxd").takeIf { it.isNotBlank() }?.let { Account(it, "") },
-                if (obj.has("plexToken")) Account(obj.optString("plex"), obj.optString("plexToken"),
-                    obj.optString("plexUser"), obj.optString("plexDevice"), issuer = obj.optString("plexName")) else null,
-                if (obj.has("wetrakrToken")) Account(obj.optString("wetrakr"), obj.optString("wetrakrToken"),
-                    refresh = obj.optString("wetrakrRefresh"), expires = obj.optLong("wetrakrExpires"),
-                    issuer = "wetrakr") else null)
+            decodeStored(JSONObject(bytes.decodeToString()))
         } finally { bytes.fill(0) }
+    }
+
+    internal fun decodeStored(obj: JSONObject): Credentials {
+        val trakt = obj.optString("trakt").takeIf { it.isNotBlank() }?.let { client ->
+            if (obj.has("traktAccess")) Account(client, obj.getString("traktAccess"),
+                refresh = obj.optString("refresh"), expires = obj.optLong("expires"), issuer = obj.optString("issuer"))
+            else Account(client, obj.optString("username"))
+        }
+        return Credentials(obj.getString("tmdb"), obj.optString("ratings"), trakt,
+            if (obj.has("simkl")) Account(obj.getString("simkl"), obj.getString("token"),
+                refresh = obj.optString("simklRefresh"), expires = obj.optLong("simklExpires"),
+                issuer = obj.optString("simklIssuer")) else null,
+            if (obj.has("jellyfin")) Account(obj.getString("jellyfin"), obj.getString("session"),
+                obj.getString("user"), obj.getString("device")) else null,
+            obj.optString("wetrakrToken").takeIf { it.isNotBlank() }?.let { token ->
+                Account(obj.optString("wetrakr"), token, refresh = obj.optString("wetrakrRefresh"),
+                    expires = obj.optLong("wetrakrExpires"), issuer = "wetrakr")
+            },
+            mediaAccount(obj.optJSONObject("emby")),
+            obj.optString("plexToken").takeIf { it.isNotBlank() }?.let { token ->
+                Account(obj.optString("plex"), token, obj.optString("plexUser"),
+                    obj.optString("plexDevice"), issuer = obj.optString("plexName"))
+             })
+    }
+
+    private fun mediaAccount(account: Account?): JSONObject? = account?.let {
+        JSONObject().put("url", it.client).put("access", it.access)
+            .put("user", it.userId).put("device", it.device)
+    }
+
+    private fun mediaAccount(account: JSONObject?): Account? = account?.let {
+        Account(it.getString("url"), it.getString("access"), it.getString("user"), it.getString("device"))
     }
 
     fun clear(c: Context) {

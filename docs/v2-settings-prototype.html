@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lobbycard — Settings concept</title>
+  <style>
+    @font-face { font-family: Inter; src: url("../android/app/src/main/res/font/inter_medium.otf"); }
+    @font-face { font-family: Playfair; src: url("../android/app/src/main/res/font/playfair_medium.ttf"); }
+    :root { color-scheme: dark; --bg: #101012; --panel: #1b1b1e; --line: #353539; --text: #f8f5ef; --muted: #bcb8b4; --accent: #e8e6e1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px Inter, sans-serif; }
+    .app { min-height: 100vh; display: grid; grid-template-columns: 246px minmax(310px, 1fr) minmax(300px, .95fr); gap: 36px; padding: 5vh 4vw; }
+    .app.preview-expanded { grid-template-columns: 246px minmax(0, 1fr); }
+    .preview-expanded main { display: none; }
+    .preview-expanded .context { border: 0; padding-left: 0; }
+    .preview-expanded .art { max-height: 70vh; background-size: contain; background-repeat: no-repeat; background-color: #09090a; }
+    .rail { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px 10px; align-self: stretch; overflow: hidden; }
+    .brand { height: 64px; white-space: nowrap; padding: 0 14px; font: 26px Playfair, serif; }
+    .brand span { color: var(--accent); font: 24px Inter, sans-serif; margin-right: 15px; }
+    nav { display: grid; gap: 6px; }
+    button { font: inherit; color: inherit; border: 0; text-align: left; cursor: pointer; }
+    .category { background: transparent; border-radius: 12px; height: 56px; padding: 0 14px; display: flex; align-items: center; gap: 17px; white-space: nowrap; color: var(--muted); }
+    .category .icon { width: 24px; text-align: center; color: var(--text); flex: 0 0 24px; }
+    .category[aria-current="page"] { background: #34312f; color: var(--text); }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .category:focus-visible { background: #43403d; }
+    main, aside { min-width: 0; padding-top: 18px; }
+    .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: .12em; font-size: 12px; }
+    h1 { font: 36px Playfair, serif; margin: 10px 0 8px; }
+    .intro { color: var(--muted); margin: 0 0 26px; line-height: 1.5; }
+    .rows { display: grid; gap: 6px; }
+    .row { width: 100%; min-height: 72px; background: transparent; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+    .row:hover { background: #242426; }
+    .row:focus-visible { outline: none; background: var(--accent); color: #17171a; }
+    .row-text { flex: 1; min-width: 0; }
+    .row-title { display: block; font-size: 17px; }
+    .row-sub { display: block; color: var(--muted); font-size: 13px; margin-top: 5px; line-height: 1.35; }
+    .row:focus-visible .row-sub { color: #302e2b; }
+    .value { color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .row:focus-visible .value { color: #302e2b; }
+    .chevron { font-size: 24px; line-height: 1; }
+    aside { border-left: 1px solid var(--line); padding-left: 34px; }
+    .preview-label { color: var(--muted); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 14px; }
+    .art { aspect-ratio: 16 / 9; border-radius: 12px; background: #252327 url("godfather-lobbycard.jpg") center / cover; border: 1px solid var(--line); }
+    aside h2 { font: 25px Playfair, serif; margin: 24px 0 10px; }
+    aside p { color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .close-preview { display: none; background: #333033; border-radius: 10px; padding: 14px 20px; margin-top: 18px; }
+    .preview-expanded .close-preview { display: inline-block; }
+    .hint { margin-top: 28px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .demo { position: fixed; bottom: 8px; right: 14px; color: #a9a19b; font-size: 11px; }
+    @media (max-width: 850px) { .app, .app.preview-expanded { grid-template-columns: 175px minmax(0, 1fr); gap: 18px; } .brand { font-size: 20px; } aside.context { grid-column: 2; border: 0; padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="rail" aria-label="Settings categories">
+      <div class="brand"><span aria-hidden="true">✦</span><span class="brand-name">Lobbycard</span></div>
+      <nav id="categories" aria-label="Categories"></nav>
+    </aside>
+    <main>
+      <div class="eyebrow" id="path"></div>
+      <h1 id="title"></h1>
+      <p class="intro" id="intro"></p>
+      <div class="rows" id="rows"></div>
+      <p class="hint" id="hint">Use ↑ ↓ to move, → or OK to open, and ← or Back to return.</p>
+    </main>
+    <aside class="context" aria-label="Wallpaper preview and context">
+      <div class="preview-label">Your wallpaper</div>
+      <div class="art" role="img" aria-label="Example wallpaper preview"></div>
+      <h2 id="context-title"></h2>
+      <p id="context-text"></p>
+      <button class="close-preview" id="close-preview">Back to Appearance</button>
+    </aside>
+  </div>
+  <div class="demo">Interactive concept · sample data · no settings are changed</div>
+  <script>
+    const sections = [
+      { name: "Library", icon: "✦", intro: "Choose what goes into your rotation.", rows: [
+        { title: "Global filters", sub: "Rules shared by your lists", value: "Any title", page: "filters" },
+        { title: "TMDB Weekly trending", sub: "Enabled · Up to 40 titles · Global filters", value: "On", page: "list" },
+        { title: "Add a list", sub: "Mix a feed or a saved list into your rotation", page: "add" }
+      ]},
+      { name: "Appearance", icon: "◐", intro: "Make the wallpaper yours.", rows: [
+        { title: "Your look", sub: "Color, Dark and saved looks", value: "Color", page: "looks" },
+        { title: "Customize look", sub: "Backdrop, ratings, text and availability", page: "customize" },
+        { title: "Preview wallpaper", sub: "See your look larger without losing your place", preview: true },
+        { title: "Resolution", sub: "Choose the size of generated wallpapers", value: "4K", info: "Resolution remains a setting, not a navigation action." }
+      ]},
+      { name: "Rotation", icon: "◷", intro: "Control your wallpaper collection.", rows: [
+        { title: "Batch size", sub: "Maximum wallpapers to generate", value: "40", info: "The batch size limits the total number of wallpapers." },
+        { title: "Backdrops per title", sub: "Choose how many images each title can use", value: "1", info: "Choose one or more images per title." },
+        { title: "Refresh and schedules", sub: "Choose when to look for new titles", page: "schedule" },
+        { title: "Follow focused title", sub: "Match compatible Projectivy cards", page: "follow" }
+      ]},
+      { name: "Screensaver", icon: "▣", intro: "Set up playback on your TV.", rows: [
+        { title: "Playback", sub: "Timing, shuffle and transitions", page: "playback" },
+        { title: "Preview screensaver", sub: "See your saved wallpapers in motion", info: "A real app action would start the screensaver preview." },
+        { title: "Set up on TV", sub: "Open your TV’s screensaver settings", info: "A real app action would open Android TV settings." }
+      ]},
+      { name: "Mode", icon: "▤", intro: "Choose where wallpapers are rendered.", rows: [
+        { title: "Rendering mode", sub: "Generate on your TV or use your server", value: "Standalone", page: "mode" },
+        { title: "Server connection", sub: "Address, pairing and storage", page: "server" }
+      ]},
+      { name: "Accounts", icon: "♙", intro: "Connect the sources you use.", rows: [
+        { title: "TMDB", sub: "Movie and TV metadata", value: "Connected", page: "account" },
+        { title: "Other services", sub: "Tracking services, ratings and libraries", page: "services" }
+      ]},
+      { name: "Generate", icon: "▶", intro: "Apply your choices when you are ready.", rows: [
+        { title: "Generate wallpapers", sub: "Uses enabled lists and your selected look", value: "Up to 40", info: "This prototype never starts generation." },
+        { title: "Preview", sub: "Browse the wallpapers already on this TV", info: "Existing wallpapers remain available until generation succeeds." }
+      ]},
+      { name: "About", icon: "ⓘ", intro: "Updates, credits and app information.", rows: [
+        { title: "What’s new", sub: "Explore the latest changes", page: "news" },
+        { title: "Check for updates", sub: "Find the latest stable version", info: "This prototype does not check for updates." },
+        { title: "Credits & licenses", sub: "People and projects behind Lobbycard", page: "credits" }
+      ]}
+    ];
+    const pages = {
+      filters: { title: "Global filters", intro: "Empty include means any value. Exclude wins.", rows: [
+        { title: "Original language", value: "Any", page: "language" },
+        { title: "Country of origin", value: "Any", page: "country" },
+        { title: "Release date", value: "Any", page: "date" },
+        { title: "Genre", value: "Any", page: "genre" },
+        { title: "Certification", value: "Any · US", page: "certification" },
+        { title: "Minimum TMDB rating", value: "Any", info: "Adjust values on the focused row; Back still returns one level." }
+      ]},
+      list: { title: "TMDB Weekly trending", intro: "Changes apply the next time you generate.", rows: [
+        { title: "Enabled", value: "On", info: "The real app lets you change this value without leaving the row." },
+        { title: "Number of titles", value: "Up to 40", info: "This is a cap, not a quota." },
+        { title: "Media", value: "Movies & series", info: "Choose movies, series, or both." },
+        { title: "Filters", value: "Global filters", info: "Switch to custom filters for this list without losing saved rules." },
+        { title: "Remove from Library", info: "The real app asks for confirmation before removing an entry." }
+      ]}
+    };
+    const app = document.querySelector("#app"), nav = document.querySelector("#categories"), rows = document.querySelector("#rows");
+    let category = 0, stack = [], returnIndexes = [], previewIndex = 0;
+    function current() { return stack.length ? stack[stack.length - 1] : sections[category]; }
+    function render() {
+      nav.replaceChildren();
+      sections.forEach((s, i) => {
+        const b = document.createElement("button"); b.className = "category";
+        b.setAttribute("aria-current", i === category ? "page" : "false");
+        b.innerHTML = `<span class="icon" aria-hidden="true">${s.icon}</span><span class="category-name">${s.name}</span>`;
+        b.setAttribute("aria-label", s.name);
+        b.addEventListener("click", () => { app.classList.remove("preview-expanded"); category = i; stack = []; returnIndexes = []; render(); focusRows(); });
+        b.addEventListener("keydown", e => { if (e.key === "ArrowRight") { e.preventDefault(); app.classList.remove("preview-expanded"); category = i; stack = []; returnIndexes = []; render(); focusRows(); } else move(e, nav); });
+        nav.append(b);
+      });
+      const page = current();
+      document.querySelector("#path").textContent = stack.length ? sections[category].name + " / Settings" : "Settings";
+      document.querySelector("#title").textContent = page.title || page.name;
+      document.querySelector("#intro").textContent = page.intro || "A deeper screen would appear here in the full app.";
+      rows.replaceChildren();
+      (page.rows || [{ title: "Back", sub: "Return to the previous screen", back: true }]).forEach(item => {
+        const b = document.createElement("button"); b.className = "row";
+        const text = document.createElement("span"); text.className = "row-text";
+        const title = document.createElement("span"); title.className = "row-title"; title.textContent = item.title; text.append(title);
+        if (item.sub) { const sub = document.createElement("span"); sub.className = "row-sub"; sub.textContent = item.sub; text.append(sub); }
+        b.append(text);
+        if (item.value) { const value = document.createElement("span"); value.className = "value"; value.textContent = item.value; b.append(value); }
+        if (item.page || item.preview) { const arrow = document.createElement("span"); arrow.className = "chevron"; arrow.textContent = "›"; arrow.setAttribute("aria-hidden", "true"); b.append(arrow); }
+        b.addEventListener("focus", () => { context(item); });
+        b.addEventListener("click", () => open(item));
+        b.addEventListener("keydown", e => {
+          if (e.key === "ArrowRight" && (item.page || item.preview)) { e.preventDefault(); open(item); }
+          else if (e.key === "ArrowLeft" && item.page) { e.preventDefault(); back(); }
+          else move(e, rows);
+        });
+        rows.append(b);
+      });
+      context(null);
+    }
+    function context(item) {
+      document.querySelector("#context-title").textContent = item ? item.title : "A little more room to see.";
+      document.querySelector("#context-text").textContent = item ? (item.info || item.sub || "Open this section for more options.") : "Categories stay visible as you navigate. In Appearance, open a larger preview whenever you want to inspect your look.";
+    }
+    function focusRows(index = 0) { rows.querySelectorAll("button")[index]?.focus(); }
+    function open(item) {
+      if (item.back) { back(); return; }
+      if (item.preview) {
+        previewIndex = [...rows.querySelectorAll("button")].indexOf(document.activeElement);
+        app.classList.add("preview-expanded");
+        document.querySelector("#context-title").textContent = "Your look, up close";
+        document.querySelector("#context-text").textContent = "A larger preview when you need it. Return to Appearance to keep editing.";
+        document.querySelector("#close-preview").focus();
+        return;
+      }
+      if (!item.page) { context(item); return; }
+      returnIndexes.push([...rows.querySelectorAll("button")].indexOf(document.activeElement));
+      stack.push(pages[item.page] || { title: item.title, intro: "A deeper screen would appear here in the full app." });
+      render(); focusRows();
+    }
+    function back() {
+      if (app.classList.contains("preview-expanded")) { app.classList.remove("preview-expanded"); focusRows(Math.max(0, previewIndex)); }
+      else if (stack.length) { stack.pop(); const index = returnIndexes.pop(); render(); focusRows(Math.max(0, index)); }
+      else { nav.children[category].focus(); }
+    }
+    function move(e, container) {
+      if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      const buttons = [...container.querySelectorAll("button")], i = buttons.indexOf(document.activeElement);
+      buttons[Math.max(0, Math.min(buttons.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+    }
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); back(); }
+      else if (e.key === "ArrowLeft" && rows.contains(document.activeElement) && !stack.length) { e.preventDefault(); back(); }
+    });
+    document.querySelector("#close-preview").addEventListener("click", back);
+    render();
+  </script>
+</body>
+</html>

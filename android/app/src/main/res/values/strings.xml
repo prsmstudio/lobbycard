@@ -1,11 +1,13 @@
 <resources>
     <string name="app_name">Lobbycard</string>
     <string name="preview_unavailable">Wallpaper preview unavailable</string>
+    <string name="settings_preview_empty">No wallpapers generated yet</string>
     <string name="lists_empty">No available lists found.</string>
     <string name="checking_list">Checking list…</string>
     <string name="phone_lists_updated">Lists updated from your phone.</string>
     <string name="list_address_hint">Check the list address. Use %1$s.</string>
     <string name="backup_providers">Backup providers</string>
+    <string name="rating_order_controls">← / → Reorder · OK Turn on or off</string>
     <string name="region_search">Search by country name or code</string>
     <string name="region_no_results">No matching regions. Try another name or code.</string>
     <string name="region_value">Region   ·   %1$s</string>
@@ -15,28 +17,22 @@
     <string name="screensaver_settings">TV screensaver settings</string>
     <string name="screensaver_setup">Set up on TV</string>
     <string name="screensaver_setup_hint">Save and open the Android TV and Google TV setup guide.</string>
-    <string name="screensaver_done_hint">Save playback settings. Use Set up on TV to activate %1$s.</string>
     <string name="screensaver_google_tv">Only see Ambient Mode?</string>
     <string name="screensaver_scan">Some Google TVs hide the screensaver picker. Scan for steps to select Lobbycard with a computer and restore your previous screensaver.</string>
     <string name="screensaver_guide">Scan for the Google TV screensaver guide</string>
     <string name="screensaver_guide_path">GitHub · prsmstudio/lobbycard\ndocs/screensaver.md</string>
-    <string name="screensaver_select">Open TV screensaver settings and choose %1$s if listed. The TV controls when it starts.</string>
     <string name="screensaver_no_shortcut">This TV has no screensaver shortcut. Scan the guide for Google TV setup.</string>
     <string name="screensaver_restricted">This TV restricts screensaver settings. Scan the guide for other options.</string>
-    <string name="resolution_changed">Generate wallpapers to apply the new resolution.</string>
+    <string name="back_exit_warning">Press Back again to exit Lobbycard.</string>
+    <string name="resolution_changed">Generate to apply the new resolution.</string>
+    <string name="rotation_every_two_days">Every 2 days</string>
     <string name="follow_title">Follow focused title</string>
     <string name="focus_delay">Focus delay</string>
     <string name="focus_delay_hint">Wait before changing the wallpaper. A longer delay skips titles as you scroll.</string>
     <string name="follow_title_hint">Match highlighted movies and shows via TMDB. Choose Channels to prepare wallpapers in advance.</string>
     <string name="channels_hint">Allow TV listings to choose channels. Lobbycard looks up selected titles on TMDB.</string>
-    <string name="channels_back">Back</string>
     <string name="channels_unavailable">TV listings unavailable on this device.</string>
-    <string name="channels_limit">Prepare this many movies or shows per selected channel. Other titles load as you browse.</string>
-    <string name="channels_row">%1$s · Uses Android TV’s order, which may differ from Projectivy.</string>
     <string name="channels_count">%1$d of %2$d</string>
-    <string name="channels_app_hint">Choose which %1$s channels to prepare in advance.</string>
-    <string name="channels_app_done">Return to Channels to review your selections.</string>
-    <string name="channels_done">Choose Done again in Rotation to start preparing wallpapers in the background.</string>
     <string name="channels_denied">Allow TV listings in app permissions to prepare channel wallpapers. Follow focused title still works without access.</string>
     <string name="follow_server_hint">Look up highlighted Projectivy titles on TMDB. New images require Lobbycard server 1.6.0.</string>
     <string name="plugin_uuid" translatable="false">32522bf3-3117-4368-a16b-16cbfc96f896</string>

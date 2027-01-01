@@ -10,6 +10,36 @@ internal enum class BoxFinish(val title: String) {
     LIQUID("Liquid glass"), OUTLINE("Clear + stroke")
 }
 
+internal enum class LookPage(val title: String) {
+    BACKDROP("Backdrop"), ADJUSTMENTS("Adjustments"), BOXES("Rating boxes"), SIZES("Size & labels"),
+    MOVIES("Movie ratings"), TV("TV ratings"),
+    FALLBACK("Rating fallback"), RELEASE("Availability"), STREAMING("Where to watch");
+
+    fun reset(look: Look): Look {
+        val defaults = Look.DEFAULT
+        val availability = defaults.availability
+        return when (this) {
+            BACKDROP -> look.copy(artworkOnly = defaults.artworkOnly, showInformation = defaults.showInformation,
+                gradientEnabled = defaults.gradientEnabled)
+            ADJUSTMENTS -> look.copy(backdropScale = defaults.backdropScale, grain = defaults.grain,
+                gradient = defaults.gradient)
+            BOXES -> look.copy(boxStyle = defaults.boxStyle)
+            SIZES -> look.copy(ratingSize = defaults.ratingSize, ratingLabels = defaults.ratingLabels,
+                ratingLabelSize = defaults.ratingLabelSize)
+            MOVIES -> look.copy(movieRatings = defaults.movieRatings, splitMovieRt = defaults.splitMovieRt)
+            TV -> look.copy(tvRatings = defaults.tvRatings, splitTvRt = defaults.splitTvRt)
+            FALLBACK -> look.copy(ratingFallback = defaults.ratingFallback, movieMinimum = defaults.movieMinimum,
+                tvMinimum = defaults.tvMinimum, backups = defaults.backups)
+            RELEASE -> look.copy(availability = look.availability.copy(mode = availability.mode,
+                region = availability.region, dates = availability.dates, countdown = availability.countdown,
+                cinemas = availability.cinemas))
+            STREAMING -> look.copy(availability = look.availability.copy(streaming = availability.streaming,
+                purchases = availability.purchases, servicesFirst = availability.servicesFirst,
+                divider = availability.divider, limit = availability.limit))
+        }
+    }
+}
+
 internal data class BoxStyle(
     val finish: BoxFinish = BoxFinish.FROSTED,
     val radius: Int = 25,

@@ -4,10 +4,10 @@ appId = "tv.lobbycard"
 compileSdk = "36"
 minSdk = "25"
 targetSdk = "36"
-versionCode = "50"
-versionName = "1.7.2"
-betaCode = "49"
-betaName = "1.7.2-beta.1"
+versionCode = "52"
+versionName = "2.0.0"
+betaCode = "51"
+betaName = "2.0.0-beta.1"
 
 # Kotlin
 kotlin = "2.3.21"  # https://github.com/JetBrains/kotlin/releases
