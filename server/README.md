@@ -1,6 +1,6 @@
 # Lobbycard server
 
-Lobbycard server **1.7.2** renders and serves 4K `COLOR` and `DARK` wallpapers
+Lobbycard server **2.0.0** renders and serves 4K `COLOR` and `DARK` wallpapers
 for the Android TV app. The TV’s in-app updater only updates the APK.
 To upgrade the server, change the image tag, pull the image and redeploy
 the stack with your existing mounts and `.env`.
@@ -18,14 +18,13 @@ Requirements:
 ### Published image (TrueNAS / Dockge / Portainer)
 
 Images are published to GitHub Container Registry as
-`ghcr.io/prsmstudio/lobbycard:1.7.2` (tags are also published for `v*`
-releases). Pull the image instead of using `build: .` when the compose file is
+`ghcr.io/prsmstudio/lobbycard:2.0.0`. Pull the image instead of using `build: .` when the compose file is
 not next to this repository's `server/Dockerfile`:
 
 ```yaml
 services:
   lobbycard:
-    image: ghcr.io/prsmstudio/lobbycard:1.7.2
+    image: ghcr.io/prsmstudio/lobbycard:2.0.0
     container_name: lobbycard
     ports:
       - "5000:5000"
@@ -59,7 +58,7 @@ that same port in the gallery URL and on the TV.
 
 If the GitHub package is still private, set its visibility to public in the
 repository's package settings or authenticate the Docker host to `ghcr.io`.
-Pushing to `main`, pushing a `v*` tag, or manually running the **Publish
+Pushing to `main`, pushing a stable release tag, or manually running the **Publish
 Docker image** workflow in GitHub Actions builds `server/Dockerfile` and
 pushes the image. Main-branch builds tag the version from
 `android/gradle/libs.versions.toml` and `latest`; release tags publish their

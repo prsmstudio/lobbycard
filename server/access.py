@@ -46,6 +46,7 @@ DEVICE_ROUTES = {
     "/api/cancel": {"POST"},
     "/api/status": {"GET"},
     "/api/exclude": {"POST"},
+    "/api/excluded/restore": {"POST"},
 }
 
 if enabled and not password:

@@ -1,6 +1,6 @@
 # Lobbycard for Android TV
 
-**Lobbycard 2.0.0-beta.1** supports Standalone and Server modes on Android TV 8.0 and
+**Lobbycard 2.0.0** supports Standalone and Server modes on Android TV 8.0 and
 Fire OS 6 (Android 7.1) or later. The `api` module and build foundation come from
 Sofadrop v1.2.4; see [NOTICE](NOTICE) and [LICENSE](LICENSE). The Lobbycard
 application has its own package, plugin UUID and settings screen.
@@ -14,16 +14,16 @@ and upgrades older official Test builds. Install beta updates manually from
 
 ## Install on Android TV
 
-### Install the beta APK
+### Install the signed APK
 
-Download the signed universal [lobbycard-2.0.0-beta.1.apk](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0-beta.1/lobbycard-2.0.0-beta.1.apk)
+Download the signed universal [lobbycard-2.0.0.apk](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0/lobbycard-2.0.0.apk)
 on your TV and open it. If prompted, allow your downloader or file manager
 to install unknown apps. For an ADB install, enable network debugging on
 the TV and run:
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-2.0.0-beta.1.apk
+adb install -r lobbycard-2.0.0.apk
 ```
 
 ### Update on the TV
@@ -400,10 +400,10 @@ Jellyfin task. This requires a configured library and matching account on TV.
 Select Lobbycard as your Projectivy wallpaper provider and set up TMDB on
 the TV. In Server mode, update the server to 1.6.0 or later for new images.
 
-1. Open **Rotation → Follow focused title** and turn it on. It starts off.
+1. Open **Channels → Follow focused title** and turn it on. It starts off.
 2. Choose **Focus delay**: Instant or 100–500 ms in 100 ms steps. The default
    is 300 ms. A longer delay skips more titles as you scroll.
-3. Optionally open the **Channels** category, allow TV listings access, then select
+3. Optionally allow TV listings access in **Channels**, then select
    **Watch Next** or open an app to enable individual channels. Choose 3, 5
    (default), 10 or 15 **Items per channel**. Lobbycard starts preparing images
    in the background as you make changes.

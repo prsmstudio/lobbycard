@@ -121,8 +121,8 @@ class SettingsActivity : Activity() {
         gravity = Gravity.CENTER_VERTICAL
     }
     private fun previewCaption(value: String) = label(value, 13, muted).apply {
-        setSingleLine(true)
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        minHeight = dp(28)
+        setPadding(0, dp(4), 0, dp(4))
     }
     private fun button(value: CharSequence) = Button(this).apply {
         text = value
@@ -289,7 +289,17 @@ class SettingsActivity : Activity() {
             initialFocus?.takeIf { it.isShown && it.isFocusable } ?:
             card.getFocusables(View.FOCUS_FORWARD).firstOrNull { it !is ScrollView && it.isShown } ?:
             scroll.takeIf { it.isShown }
-        private val scroll = ScrollView(this@SettingsActivity).apply {
+        private var wholeRowHeight = 0
+        private val scroll = object : ScrollView(this@SettingsActivity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val height = View.MeasureSpec.getSize(heightMeasureSpec)
+                val fittedHeight = if (wholeRowHeight > 0 && height >= wholeRowHeight) {
+                    View.MeasureSpec.makeMeasureSpec(height - height % wholeRowHeight,
+                        View.MeasureSpec.getMode(heightMeasureSpec))
+                } else heightMeasureSpec
+                super.onMeasure(widthMeasureSpec, fittedHeight)
+            }
+        }.apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
             isFillViewport = true
             clipChildren = true
@@ -354,6 +364,12 @@ class SettingsActivity : Activity() {
             scroll.background = roundedBox(Pairing.qrTile, 12, Cinema.edge)
             scroll.setPadding(dp(3), dp(2), dp(3), dp(2))
             scroll.layoutParams = LinearLayout.LayoutParams(-1, dp(heightDp))
+            scroll.requestLayout()
+        }
+        /** Fit uniform rows between the pinned controls and the bottom of the page. */
+        fun fitWholeRows(heightDp: Int) {
+            wholeRowHeight = dp(heightDp)
+            scroll.isSmoothScrollingEnabled = false
             scroll.requestLayout()
         }
         /** Include the box padding so the next D-pad press can leave the list. */
@@ -1384,6 +1400,14 @@ class SettingsActivity : Activity() {
         }
         dialog.panel.put(add, 48, 8)
         focusRows["add"] = add
+        val exclusions = SettingRow(this).apply {
+            title = "Excluded titles"
+            value = ExcludedTitles.titles(this@SettingsActivity).size.toString()
+            setIcon(R.drawable.info)
+            setChevron(true)
+            setOnClickListener { openExcludedTitles { value = ExcludedTitles.titles(this@SettingsActivity).size.toString() } }
+        }
+        dialog.panel.put(exclusions, 48, 8)
         fallback = add
         if (state.enabled.isEmpty()) {
             val firstSaved = saved.firstOrNull()?.let { focusRows[it.id] }
@@ -1393,6 +1417,93 @@ class SettingsActivity : Activity() {
         val initial = focusRows[focusId] ?: fallback
         dialog.boxScroll(menuBoxHeight(dialog.panel.childCount + 2, menuRowCapacity(130)))
         dialog.open(initial, 620)
+    }
+
+    private fun openExcludedTitles(onChanged: () -> Unit) {
+        val dialog = Menu("Excluded titles", inline = true)
+        val thumbnail = WallpaperPreview(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            Cinema.preview(this, subtle = true)
+        }
+        val artwork = FrameLayout(this).apply {
+            addView(thumbnail, FrameLayout.LayoutParams(dp(216), dp(122), Gravity.START or Gravity.CENTER_VERTICAL))
+        }
+        val note = label("Select a title to restore it.", 12, muted)
+        val placeholder = label("No saved artwork for this title", 13, muted)
+        artwork.addView(placeholder, FrameLayout.LayoutParams(-1, -1))
+        dialog.pinTop(artwork, 122, 4)
+        dialog.pinTop(note, 30, 4)
+        fun showArtwork(title: String) {
+            thumbnail.tag = title
+            thumbnail.setImageDrawable(null)
+            thumbnail.visibility = View.INVISIBLE
+            placeholder.visibility = View.VISIBLE
+            val file = ExcludedTitles.thumbnail(this, title)
+            Wallpapers.previews.execute {
+                val bitmap = BitmapFactory.decodeFile(file.path)
+                runOnUiThread {
+                    if (isDestroyed || !dialog.isShowing || thumbnail.tag != title) {
+                        bitmap?.recycle()
+                    } else if (bitmap != null) {
+                        thumbnail.setImageBitmap(bitmap)
+                        thumbnail.visibility = View.VISIBLE
+                        placeholder.visibility = View.GONE
+                    }
+                }
+            }
+        }
+        val app = applicationContext
+        val titles = ExcludedTitles.titles(this).sortedWith(String.CASE_INSENSITIVE_ORDER)
+        if (titles.isEmpty()) {
+            artwork.visibility = View.GONE
+            note.visibility = View.GONE
+            dialog.panel.put(label("No excluded titles", 15, muted), 48, 4)
+        }
+        var initial: View? = null
+        for (title in titles) {
+            val row = SettingRow(this).apply {
+                this.title = title
+                setChevron(true)
+                setOnFocusChangeListener { _, focused -> if (focused) showArtwork(title) }
+                setOnClickListener {
+                    val confirm = Menu("Restore title?")
+                    confirm.panel.put(label("“$title” can return the next time you generate wallpapers.", 14, muted)
+                        .apply { maxLines = 3 }, 72, 6)
+                    val cancel = button("Cancel").apply { setOnClickListener { confirm.dismiss() } }
+                    val restore = button("Restore").apply { Cinema.primary(this) }
+                    confirm.pin(cancel, 46, 6)
+                    confirm.pin(restore, 46, 6)
+                    restore.setOnClickListener {
+                        restore.isEnabled = false
+                        cancel.isEnabled = false
+                        Wallpapers.worker.execute {
+                            val result = runCatching { ExcludedTitles.restore(app, title) }
+                            runOnUiThread {
+                                if (isDestroyed) return@runOnUiThread
+                                confirm.dismiss()
+                                result.onSuccess {
+                                    onChanged()
+                                    if (dialog.isShowing) {
+                                        dialog.dismiss()
+                                        openExcludedTitles(onChanged)
+                                    }
+                                }.onFailure {
+                                    android.util.Log.w("Lobbycard", "Restore excluded title failed: ${it.javaClass.simpleName}")
+                                    Toast.makeText(this@SettingsActivity, (it as? SourceError)?.message
+                                        ?: "Couldn’t restore this title. Try again.", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                    confirm.open(cancel, 460)
+                }
+            }
+            dialog.panel.put(row, 48, 4)
+            if (initial == null) initial = row
+        }
+        dialog.open(initial, 520)
+        if (thumbnail.tag == null) titles.firstOrNull()?.let(::showArtwork)
     }
 
     private fun openEntryDetails(entryId: String, onChanged: () -> Unit, focus: String? = null) {
@@ -3457,7 +3568,7 @@ class SettingsActivity : Activity() {
         val previewColumn = CinemaColumn(this).apply {
             gravity = Gravity.TOP
             addView(previewFrame, LinearLayout.LayoutParams(-1, -2))
-            put(caption, 28, 4)
+            addView(caption, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             put(returnToEditing, 48, 4)
         }
         val preview = LookPreview(this, image, caption)
@@ -3950,36 +4061,57 @@ class SettingsActivity : Activity() {
 
     private fun appChannelsMenu(group: List<FocusChannel>, selected: MutableSet<String>, onChanged: () -> Unit) {
         val dialog = Menu(group.first().app, inline = true)
-        group.forEach { channelSwitch(dialog, it, selected, onChanged) }
-        dialog.boxScroll(menuBoxHeight(group.size, menuRowCapacity(194, 48), 48))
+        val rowHeight = 48
+        group.forEach { channelSwitch(dialog, it, selected, onChanged, rowHeight) }
+        dialog.fitWholeRows(rowHeight)
         dialog.open(dialog.panel.getChildAt(0), 448)
     }
 
     private fun channelsCategory() {
         val dialog = Menu("Channels", inline = true)
         val prefs = Wallpapers.prefs(this)
+        val app = applicationContext
+        val follow = ChoiceRow(this, getString(R.string.follow_title), listOf(false, true),
+            prefs.getBoolean(FocusPlayback.PREF, false)) { if (it) "On" else "Off" }
+        val delay = ChoiceRow(this, getString(R.string.focus_delay), FocusPlayback.delays,
+            FocusPlayback.delayMs(this)) { if (it == 0) "Instant" else "$it ms" }
+        fun showFocusOptions() {
+            delay.visibility = if (follow.choice) View.VISIBLE else View.GONE
+        }
+        showFocusOptions()
+        follow.changed = {
+            prefs.edit().putBoolean(FocusPlayback.PREF, follow.choice).apply()
+            showFocusOptions()
+            FocusPlayback.shared.reset()
+            if (!follow.choice) {
+                Wallpapers.worker.execute {
+                    if (!prefs.getBoolean(FocusPlayback.PREF, false)) FocusPlayback.folder(app).deleteRecursively()
+                }
+            }
+            Wallpapers.notifyProvider(app)
+            FocusPlayback.shared.refreshChannels(app, force = true, delay = 600)
+        }
+        delay.changed = { prefs.edit().putInt(FocusPlayback.DELAY_PREF, delay.choice).apply() }
+
         val options = ChannelOptions.load(prefs)
         val limit = ChoiceRow(this, "Items per channel", ChannelOptions.limits, options.limit) { it.toString() }
         val selected = options.selected.toMutableSet()
         fun persist() {
             ChannelOptions(selected.toSet(), limit.choice).save(prefs.edit()).apply()
-            FocusPlayback.shared.refreshChannels(applicationContext, force = true, delay = 600)
+            FocusPlayback.shared.refreshChannels(app, force = true, delay = 600)
         }
         limit.changed = { persist() }
-        var initial: View? = null
-        fun resetSections() {
+        fun show() {
+            val rowHeight = 44
             dialog.panel.removeAllViews()
             dialog.top.removeAllViews()
-            dialog.top.visibility = View.GONE
-        }
-        fun show() {
-            resetSections()
+            dialog.pinTop(follow, rowHeight)
+            dialog.pinTop(delay, rowHeight)
             when {
                 Build.VERSION.SDK_INT < 26 -> {
                     val hint = label(getString(R.string.channels_unavailable), 14, muted)
                         .apply { setPadding(dp(12), 0, 0, 0) }
                     dialog.panel.put(hint, 48)
-                    initial = null
                 }
                 !FocusChannels.allowed(this) -> {
                     val allow = SettingRow(this).apply {
@@ -3993,7 +4125,7 @@ class SettingsActivity : Activity() {
                             if (!isDestroyed && dialog.isShowing &&
                                 FocusChannels.allowed(this@SettingsActivity)) {
                                 show()
-                                (initial ?: dialog.focusInitial())?.requestFocus()
+                                limit.requestFocus()
                             }
                         }
                         requestPermissions(arrayOf(FocusChannels.PERMISSION), 601)
@@ -4002,17 +4134,13 @@ class SettingsActivity : Activity() {
                     dialog.panel.put(label(getString(R.string.channels_hint), 12, muted).apply {
                         setPadding(dp(12), 0, dp(12), 0)
                     }, 52, 4)
-                    initial = allow
                 }
                 else -> {
-                    val rowHeight = 44
                     dialog.pinTop(limit, rowHeight)
-                    dialog.pinTop(Space(this), 6)
+                    dialog.fitWholeRows(rowHeight)
                     val loading = label("Finding TV channels…", 14, muted)
                         .apply { setPadding(dp(12), 0, 0, 0) }
                     dialog.panel.put(loading, rowHeight)
-                    initial = limit
-                    val app = applicationContext
                     Wallpapers.previews.execute {
                         val channels = try { FocusChannels.discover(app) } catch (e: Exception) {
                             android.util.Log.w("Lobbycard", "Cannot list TV channels: ${e.javaClass.simpleName}")
@@ -4033,10 +4161,11 @@ class SettingsActivity : Activity() {
                                     title = group.first().app
                                     setIcon(0)
                                     setChevron(true)
+                                    useSettingsSurface()
                                     // Match ChoiceRow's text inset when the leading icon is hidden.
                                     setPadding(dp(2), 0, dp(6), 0)
                                 }
-                                fun showCount() = row.setChoices(getString(R.string.channels_count,
+                                fun showCount() = row.setValueBadge(getString(R.string.channels_count,
                                     group.count { it.key in selected }, group.size))
                                 showCount()
                                 row.setOnClickListener {
@@ -4054,9 +4183,11 @@ class SettingsActivity : Activity() {
                     }
                 }
             }
+            dialog.pinTop(View(this).apply { setBackgroundColor(Cinema.edge) }, 1, 8)
+            dialog.pinTop(Space(this), 6)
         }
         show()
-        dialog.open(initial, 448)
+        dialog.open(follow, 448)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -4126,7 +4257,7 @@ class SettingsActivity : Activity() {
         val cachedPreviewColumn = CinemaColumn(this).apply {
             gravity = Gravity.TOP
             addView(cachedPreview, LinearLayout.LayoutParams(-1, -2))
-            put(cachedCaption, 28, 4)
+            addView(cachedCaption, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         }
         categoryPreview.addView(cachedPreviewColumn, FrameLayout.LayoutParams(-1, -2))
         val screenWidth = resources.displayMetrics.widthPixels
@@ -4135,13 +4266,17 @@ class SettingsActivity : Activity() {
         var cachedPreviewStreamed = false
         var cachedPreviewLabel = ""
         fun updateCachedPreview(card: CachedCard?, streamed: Boolean, themeLabel: String = "") {
-            val description = card?.let { listOf(themeLabel, it.title).filter(String::isNotBlank).joinToString("  ·  ") }
-                ?: getString(R.string.settings_preview_empty)
+            val description = when {
+                card == null -> getString(R.string.settings_preview_empty)
+                themeLabel.isBlank() -> card.title
+                else -> previewThemeCaption(themeLabel, card.title)
+            }
+            val label = description.toString()
             if (cachedPreviewFile == card?.file && cachedPreviewStreamed == streamed &&
-                cachedPreviewLabel == description) return
+                cachedPreviewLabel == label) return
             cachedPreviewFile = card?.file
             cachedPreviewStreamed = streamed
-            cachedPreviewLabel = description
+            cachedPreviewLabel = label
             cachedCaption.text = description
             cachedPreview.tag = null
             cachedPreview.setImageResource(R.drawable.scenery)
@@ -4791,23 +4926,30 @@ class SettingsActivity : Activity() {
                     confirmDialog.onBack = null
                     confirmDialog.dismiss()
                     val title = card.title
-                    Wallpapers.exclude(applicationContext, card.file, title)
-                    if (mode == Mode.SERVER && serverAddress.isNotEmpty()) {
-                        val host = serverAddress
-                        val chosenTheme = theme
-                        val family = familyOnly
-                        Wallpapers.worker.execute {
-                            runCatching {
-                                Server(host, chosenTheme, family,
-                                    ServerTokens.get(applicationContext, host)).exclude(title)
-                            }.onFailure {
-                                android.util.Log.w("Lobbycard", "Server exclude failed: ${it.javaClass.simpleName}")
+                    val app = applicationContext
+                    val host = if (streamed != null) streamed.address else prefs.getString("address", null)
+                        ?.takeIf { prefs.getString("mode", null) == Mode.SERVER.name && it.isNotBlank() }
+                    exclude.isEnabled = false
+                    Wallpapers.worker.execute {
+                        val local = runCatching { Wallpapers.exclude(app, card.file, title, host) }
+                        val server = local.isSuccess && (host == null || runCatching {
+                            Server(host, Theme.COLOR, token = ServerTokens.get(app, host)).exclude(title)
+                        }.onFailure {
+                            android.util.Log.w("Lobbycard", "Server exclude failed: ${it.javaClass.simpleName}")
+                        }.isSuccess)
+                        runOnUiThread {
+                            if (isDestroyed) return@runOnUiThread
+                            exclude.isEnabled = true
+                            status.text = when {
+                                local.isFailure -> "Couldn’t exclude “$title”."
+                                !server -> "Excluded “$title” on this TV. Couldn’t update the server."
+                                else -> "Excluded “$title”. Manage it in Library → Excluded titles."
+                            }
+                            if (selectedCategory == SettingsCategory.GENERATE) {
+                                if (displayedFile == null) connect.requestFocus() else preview.requestFocus()
                             }
                         }
                     }
-                    showCached()
-                    status.text = "Excluded “$title”. It won’t be generated again."
-                    if (displayedFile == null) connect.requestFocus() else preview.requestFocus()
                 }
                 confirmDialog.open(cancel, 460)
             }
@@ -4950,17 +5092,13 @@ class SettingsActivity : Activity() {
             val amount = ChoiceRow(this, "Batch size", (1..100).toList(), batch, continuous = true) { it.toString() }
             val selectedArtwork = ArtworkSelection.saved(prefs.getString("artworkSelection", null))
             val artwork = ChoiceRow(this, "Backdrops per title", ArtworkSelection.entries, selectedArtwork) { it.label }
-            val following = prefs.getBoolean(FocusPlayback.PREF, false)
-            val follow = ChoiceRow(this, getString(R.string.follow_title), listOf(false, true), following) {
-                if (it) "On" else "Off"
-            }
             val autoRow = ChoiceRow(this, "Auto-generate", listOf(12, 24, 48, 168, 0),
                 prefs.getInt("autoGenerate", 24)) { hours ->
                 when (hours) {
-                    12 -> "Every 12 hours"
-                    24 -> "Every 24 hours"
-                    48 -> getString(R.string.rotation_every_two_days)
-                    168 -> "Every 7 days"
+                    12 -> "12 hours"
+                    24 -> "24 hours"
+                    48 -> "2 days"
+                    168 -> "7 days"
                     else -> "Off"
                 }
             }
@@ -4978,14 +5116,6 @@ class SettingsActivity : Activity() {
                 amount.pick(listOf(1, 5, 10, 20, 40, 60, 100).firstOrNull { it > amount.choice } ?: 1)
             }
             row(artwork)
-            row(follow)
-            val delay = ChoiceRow(this, getString(R.string.focus_delay), FocusPlayback.delays,
-                FocusPlayback.delayMs(this)) { if (it == 0) "Instant" else "$it ms" }
-            row(delay)
-            fun showFocusOptions() {
-                delay.visibility = if (follow.choice) View.VISIBLE else View.GONE
-            }
-            showFocusOptions()
             row(autoRow)
             row(familyRow)
             amount.changed = {
@@ -4997,20 +5127,6 @@ class SettingsActivity : Activity() {
                 prefs.edit().putString("artworkSelection", artwork.choice.name).apply()
                 status.text = "Generate wallpapers to apply your changes."
             }
-            follow.changed = {
-                prefs.edit().putBoolean(FocusPlayback.PREF, follow.choice).apply()
-                showFocusOptions()
-                FocusPlayback.shared.reset()
-                if (!follow.choice) {
-                    val app = applicationContext
-                    Wallpapers.worker.execute {
-                        if (!prefs.getBoolean(FocusPlayback.PREF, false)) FocusPlayback.folder(app).deleteRecursively()
-                    }
-                }
-                Wallpapers.notifyProvider(this)
-                FocusPlayback.shared.refreshChannels(applicationContext, force = true, delay = 600)
-            }
-            delay.changed = { prefs.edit().putInt(FocusPlayback.DELAY_PREF, delay.choice).apply() }
             autoRow.changed = { prefs.edit().putInt("autoGenerate", autoRow.choice).apply() }
             familyRow.changed = {
                 familyOnly = familyRow.choice
@@ -5030,6 +5146,7 @@ class SettingsActivity : Activity() {
         showCached()
         syncListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (!isDestroyed) {
+                if (key == "excludedTitles") showCached()
                 if (UpdateChecker.isPref(key)) refreshUpdateBanner()
                 if (!running && mode == Mode.SERVER &&
                     (key == "serverProgress" || key == "serverJob")) {

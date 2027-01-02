@@ -49,14 +49,18 @@ class FocusPlaybackDeviceTest {
         val title = "Device test ${java.util.UUID.randomUUID()}"
         val request = FocusRequest.load(app, requireNotNull(FocusedTitle.parse(title, 0)))
         val file = File(FocusPlayback.folder(app).apply { mkdirs() }, request.filename)
+        val metadata = File(file.parentFile, "${file.nameWithoutExtension}.tmdb")
         assertTrue(app.bindService(Intent(app, WallpaperService::class.java), connection, Context.BIND_AUTO_CREATE))
         try {
             assertTrue(connected.await(5, TimeUnit.SECONDS))
             image(file)
+            metadata.writeText("movie/42")
             prefs.edit().putBoolean(FocusPlayback.PREF, true).putInt(FocusPlayback.DELAY_PREF, 300).apply()
             val result = api.getWallpapers(program(title)).single()
             val uri = Uri.parse(result.uri)
             assertEquals("/focus/${file.name}", uri.path)
+            assertEquals("TMDB", result.author)
+            assertEquals("https://www.themoviedb.org/movie/42", result.source)
             val data = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             assertArrayEquals(file.readBytes(), data)
             prefs.edit().putBoolean(FocusPlayback.PREF, false).apply()
@@ -68,10 +72,39 @@ class FocusPlaybackDeviceTest {
             app.unbindService(connection)
             FocusPlayback.shared.reset()
             file.delete()
+            metadata.delete()
             if (previousDelay == null) prefs.edit().remove(FocusPlayback.DELAY_PREF).apply()
             else prefs.edit().putInt(FocusPlayback.DELAY_PREF, previousDelay).apply()
             if (before == null) prefs.edit().remove(FocusPlayback.PREF).apply()
             else prefs.edit().putBoolean(FocusPlayback.PREF, before).apply()
+        }
+    }
+
+    @Test fun rotationAttributionUsesTheTitlePageForBothStorageModes() {
+        val prefs = Wallpapers.prefs(context)
+        val dir = Wallpapers.folder(context).apply { mkdirs() }
+        val card = CachedCard("fixture.jpg", "A show", "tv/42/backdrop.jpg", null)
+        val local = File(dir, card.file)
+        try {
+            image(local)
+            prefs.edit().clear().putString("file", card.file).putString("title", card.title)
+                .putString("sourceId", card.id).apply()
+            val downloaded = Wallpapers.rotation(context).single()
+            assertEquals("TMDB", downloaded.author)
+            assertEquals("https://www.themoviedb.org/tv/42", downloaded.source)
+            assertEquals(card.title, downloaded.title)
+
+            val batch = PlaybackBatch("localhost:5000", Theme.COLOR, Resolution.HD,
+                listOf(PlaybackImage(card, "http://localhost:5000/image/fixture.jpg")))
+            prefs.edit().putString(ServerPlayback.MANIFEST, batch.json()).apply()
+            val streamed = Wallpapers.rotation(context).single()
+            assertEquals(downloaded.copy(uri = "content://${context.packageName}.wallpapers/stream/${card.file}"), streamed)
+
+            val legacy = tmdbWallpaper(downloaded.uri, "A & B", null)
+            assertEquals("https://www.themoviedb.org/search?query=A%20%26%20B", legacy.source)
+        } finally {
+            prefs.edit().clear().apply()
+            local.delete()
         }
     }
 

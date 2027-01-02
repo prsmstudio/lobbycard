@@ -67,6 +67,8 @@ internal data class FocusRequest(
     val filename get() = "$identity.jpg"
     val datedFilename by lazy { "${UUID.nameUUIDFromBytes("$identity/$day".toByteArray())}.jpg" }
     private var dated = false
+    var resolvedTitlePath: String? = null
+        private set
     val outputName get() = if (dated) datedFilename else filename
     fun cached(dir: File): File? = File(dir, filename).takeIf { it.isFile }
         ?: File(dir, datedFilename).takeIf { it.isFile }
@@ -94,7 +96,7 @@ internal data class FocusRequest(
                 (title.movie == null || title.movie == it.id.startsWith("movie/"))
         }.distinctBy { it.titlePath }.singleOrNull() ?: return null
         if (!File(Wallpapers.folder(c), match.file).isFile) return null
-        return Wallpaper("content://${c.packageName}.wallpapers/${match.file}", title = match.title, source = "Lobbycard")
+        return tmdbWallpaper("content://${c.packageName}.wallpapers/${match.file}", match.title, match.titlePath)
     }
 
     fun render(c: Context, temp: File, current: () -> Boolean): Boolean {
@@ -113,6 +115,7 @@ internal data class FocusRequest(
             dated = film.badges.any { it.icon != "provider" && ratingKey(it.icon) == null }
             Renderer(c).render(catalog::artwork, film, theme, temp, size, look)
         }
+        resolvedTitlePath = id.path
         return true
     }
 }
@@ -133,8 +136,11 @@ internal class FocusPlayback(
         val shared = FocusPlayback()
         fun folder(c: Context) = File(c.cacheDir, "focused")
         fun trim(dir: File, prepared: Set<String> = emptySet()) {
-            dir.listFiles()?.filter { it.extension == "jpg" && it.name !in prepared }
-                ?.sortedByDescending { it.lastModified() }?.drop(20)?.forEach { it.delete() }
+            val files = dir.listFiles().orEmpty()
+            files.filter { it.extension == "jpg" && it.name !in prepared }
+                .sortedByDescending { it.lastModified() }.drop(20).forEach { it.delete() }
+            files.filter { it.extension == "tmdb" && !File(dir, "${it.nameWithoutExtension}.jpg").exists() }
+                .forEach { it.delete() }
         }
     }
 
@@ -297,9 +303,16 @@ internal class FocusPlayback(
         return visible?.let { listOf(it) }
     }
 
-    private fun wallpaper(c: Context, request: FocusRequest, name: String) = Wallpaper(
-        "content://${c.packageName}.wallpapers/focus/$name",
-        title = request.title.name, source = "Lobbycard")
+    private fun wallpaper(c: Context, request: FocusRequest, name: String): Wallpaper {
+        val path = request.resolvedTitlePath ?: try {
+            titleFile(File(folder(c), name)).readText()
+        } catch (_: java.io.IOException) {
+            null
+        }
+        return tmdbWallpaper("content://${c.packageName}.wallpapers/focus/$name", request.title.name, path)
+    }
+
+    private fun titleFile(image: File) = File(image.parentFile, "${image.nameWithoutExtension}.tmdb")
 
     @Synchronized private fun current(c: Context, request: FocusRequest) =
         selected === request && Wallpapers.prefs(c).getBoolean(PREF, false) &&
@@ -336,7 +349,18 @@ internal class FocusPlayback(
             }
             Wallpapers.validateImage(temp)
             val target = File(dir, request.outputName)
-            if (!current() || !temp.renameTo(target)) return null
+            if (!current()) return null
+            val metadata = titleFile(target)
+            try {
+                request.resolvedTitlePath?.let(metadata::writeText)
+            } catch (e: java.io.IOException) {
+                metadata.delete()
+                Log.w("Lobbycard", "Could not cache focused wallpaper attribution: ${e.javaClass.simpleName}")
+            }
+            if (!temp.renameTo(target)) {
+                metadata.delete()
+                return null
+            }
             trim(dir, prepared)
             return target
         } catch (e: Exception) {

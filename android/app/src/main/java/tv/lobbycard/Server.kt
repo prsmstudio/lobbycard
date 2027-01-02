@@ -236,6 +236,19 @@ class Server internal constructor(address: String, val theme: Theme, val familyO
         }
     }
 
+    internal fun restoreExcluded(title: String) {
+        val url = base.newBuilder().addPathSegments("api/excluded/restore").build()
+        val body = JSONObject().put("title", title).toString()
+        client.newCall(request(url, body)).execute().use { response ->
+            when (response.code) {
+                in 200..299 -> Unit
+                404 -> throw SourceError("Update the Lobbycard server to restore individual titles.")
+                409 -> throw SourceError("Wait for the server to finish rendering, then try again.")
+                else -> throw serverHttpError(response.code)
+            }
+        }
+    }
+
     companion object {
         private val client = OkHttpClient.Builder().followRedirects(false)
             .callTimeout(12, TimeUnit.SECONDS).build()

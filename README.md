@@ -2,7 +2,7 @@
 
 Lobbycard turns movies and TV shows into an **Android TV screensaver** and rotating wallpapers for **Projectivy Launcher**. Choose full-screen artwork or add the title, runtime, ratings and more. Generate wallpapers on your TV or a self-hosted Docker server.
 
-[**Download Lobbycard 2.0.0-beta.1 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0-beta.1/lobbycard-2.0.0-beta.1.apk) · [Beta notes and other APKs](https://github.com/prsmstudio/lobbycard/releases/tag/v2.0.0-beta.1) · [Stable 1.7.2](https://github.com/prsmstudio/lobbycard/releases/tag/v1.7.2) · [Screensaver setup](docs/screensaver.md) · [Docker setup](server/README.md)
+[**Download Lobbycard 2.0.0 for Android TV**](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0/lobbycard-2.0.0.apk) · [Release notes and other APKs](https://github.com/prsmstudio/lobbycard/releases/tag/v2.0.0) · [Screensaver setup](docs/screensaver.md) · [Docker setup](server/README.md)
 
 ![Android TV home screen with Lobbycard’s The Godfather wallpaper behind the app row](docs/godfather-lobbycard.jpg)
 
@@ -23,7 +23,7 @@ Get a key from [TMDB account settings](https://www.themoviedb.org/settings/api).
 
 ### Android TV app
 
-1. Download the [universal beta APK](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0-beta.1/lobbycard-2.0.0-beta.1.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
+1. Download the [signed universal APK](https://github.com/prsmstudio/lobbycard/releases/download/v2.0.0/lobbycard-2.0.0.apk) on your TV or transfer it from another device. Open it and allow the downloader or file manager to install unknown apps if prompted.
 2. Open **Lobbycard → Accounts → TMDB** and enter your API key or read token.
 3. Choose **Mode** and select **Standalone**, or [connect to your server](#connect-the-tv-to-the-docker-server). Open **Library** to add and enable lists and optional filters. In **Appearance**, open **Backdrop** and choose Color or Dark, then generate your first batch.
 4. Open **Screensaver → Preview screensaver**, then **Set up on TV**. If your Google TV only offers Ambient Mode sources, follow the [screensaver guide](docs/screensaver.md). For launcher wallpapers, select **Lobbycard** as the wallpaper provider in Projectivy Launcher Premium.
@@ -34,7 +34,7 @@ For Trakt, Simkl or WeTrakr, open **Accounts**, choose the service and scan its 
 
 ```sh
 adb connect <tv-ip>:5555
-adb install -r lobbycard-2.0.0-beta.1.apk
+adb install -r lobbycard-2.0.0.apk
 ```
 
 ### Update on the TV
@@ -54,7 +54,7 @@ Use the GitHub Container Registry image when the compose file is not inside the 
 ```yaml
 services:
   lobbycard:
-    image: ghcr.io/prsmstudio/lobbycard:1.7.2
+    image: ghcr.io/prsmstudio/lobbycard:2.0.0
     container_name: lobbycard
     ports:
       - "5003:5000"
@@ -74,7 +74,7 @@ In **Dockge** on TrueNAS:
 2. Open Dockge's **Environment** editor and paste the variables, at minimum `TMDB_BEARER_TOKEN=...` (or `TMDB_API_KEY=...`). Add `MDBLIST_API_KEY=...` for rating badges and server-generated feeds. Save it; Dockge writes `.env` next to the compose file. The stack has no working credentials if the Environment editor is left empty.
 3. Start the stack and open `http://<server-address>:5003/`. The example maps host port `5003` to container port `5000`; change `5003` if needed and use the same port on the TV. Check the API with `curl http://<server-address>:5003/api/themes/list`.
 
-The full list of variables is in [`server/.env.example`](server/.env.example). Never commit or share `.env`. Pushes to `main` and `v*` release tags publish `ghcr.io/prsmstudio/lobbycard`; see [`server/README.md`](server/README.md) for tag publishing and GHCR visibility notes.
+The full list of variables is in [`server/.env.example`](server/.env.example). Never commit or share `.env`. Pushes to `main` and stable release tags publish `ghcr.io/prsmstudio/lobbycard`; see [`server/README.md`](server/README.md) for tag publishing and GHCR visibility notes.
 
 #### Build from source
 
@@ -123,7 +123,7 @@ Choose **Mode** and select **Standalone** on the TV. Open **Accounts**, select *
 
 - **[Library and filters](android/README.md#library-and-filters)**: Add built-in feeds and saved lists in one place, mix enabled lists in a shuffled rotation, and set global or per-list filters. Changes apply at the next generation; Server mode needs no server update.
 - **[On-demand server playback](android/README.md#on-demand-server-playback)**: In **Mode**, set **Storage** to **On demand**, then generate to fetch wallpapers as Projectivy or the screensaver needs them. Recent images stay cached for offline playback.
-- **[Follow focused title](android/README.md#follow-focused-title)**: Turn this on in **Rotation** to match the wallpaper to the movie or show highlighted in Projectivy. Set a focus delay and optionally prepare Watch Next or app channels in advance in **Channels**. Server mode requires server 1.6.0 for new focused images.
+- **[Follow focused title](android/README.md#follow-focused-title)**: Turn this on in **Channels** to match the wallpaper to the movie or show highlighted in Projectivy. Set a focus delay and optionally prepare Watch Next or app channels in advance there. Server mode requires server 1.6.0 for new focused images.
 - **Screensaver**: Open **Screensaver** to play downloaded or on-demand wallpapers in order or shuffle them. Choose crossfades or instant cuts and a duration from 10 seconds to 5 minutes. Changes save automatically.
 - **Multiple backdrops**: In **Rotation → Backdrops per title**, choose 1 (default), 2, 3, 5 or 1 random. Batch size limits the total number of wallpapers. Update to server 1.5.0 before choosing extra or random backdrops in Server mode.
 - **Customize look**: Open **Appearance** to see the live preview beside the section list. Select a section to adjust it, or choose **Enlarge preview** for a closer look. Changes save automatically and apply the next time you generate. **Reset** restores only the open section.
@@ -177,3 +177,5 @@ python -m unittest -v
 Licensed under the Apache License 2.0; see [`LICENSE`](LICENSE) and [`android/NOTICE`](android/NOTICE).
 
 The Android app builds on rfmarcos' [Sofadrop](https://github.com/rfmarcos/sofadrop) v1.2.4 and spocky's Projectivy wallpaper provider API. Movie, TV and anime data from Simkl. Inter and Playfair Display fonts are distributed under the SIL Open Font License. Third-party service marks and names belong to their respective owners.
+
+Thanks to [@Tetrax-10](https://github.com/Tetrax-10) for the issue reports and suggestions that helped shape Lobbycard 2.0.0.

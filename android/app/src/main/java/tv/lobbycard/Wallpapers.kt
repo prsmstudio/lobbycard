@@ -23,6 +23,18 @@ internal data class CachedCard(val file: String, val title: String, val id: Stri
     fun stale(today: String) = availabilityDay.isNotEmpty() && availabilityDay != today
 }
 
+/** Export artwork attribution separately from the optional playback intent. */
+internal fun tmdbWallpaper(uri: String, title: String, titlePath: String?, actionUri: String? = null): Wallpaper {
+    val source = if (titlePath != null && TMDB_TITLE_PATH.matches(titlePath)) {
+        "https://www.themoviedb.org/$titlePath"
+    } else {
+        "https://www.themoviedb.org/search?query=${Uri.encode(title)}"
+    }
+    return Wallpaper(uri, title = title, source = source, author = "TMDB", actionUri = actionUri)
+}
+
+private val TMDB_TITLE_PATH = Regex("(movie|tv)/[1-9][0-9]*")
+
 internal fun cachedCards(data: Map<String, *>): List<CachedCard> =
     (0 until ((data["count"] as? Int) ?: 2).coerceIn(1, 100)).mapNotNull { n ->
         val prefix = when (n) { 0 -> ""; 1 -> "previous_"; else -> "card${n}_" }
@@ -97,8 +109,8 @@ object Wallpapers {
         }
         return cards.map { card ->
             val name = if (batch == null) card.file else "stream/${card.file}"
-            Wallpaper("content://${c.packageName}.wallpapers/$name",
-                title = card.title, source = "Lobbycard", actionUri = jellyfinAction(c, card.action))
+            tmdbWallpaper("content://${c.packageName}.wallpapers/$name", card.title,
+                card.titlePath, jellyfinAction(c, card.action))
         }
     }
 
@@ -111,20 +123,28 @@ object Wallpapers {
     }
 
     /** Delete a saved wallpaper and remember its title so it is never generated again. */
-    fun exclude(c: Context, file: String, title: String) {
+    fun exclude(c: Context, file: String, title: String, server: String? = null) {
         val p = prefs(c)
+        val excluded = ExcludedTitles.titles(c)
+        if (title in excluded) return
         val before = p.all
         val cards = cachedCards(before)
         val removed = cards.filter { it.file == file || it.title == title }
         val keep = cards.filter { it.file != file && it.title != title }
+        val streamed = ServerPlayback.current(c)
+        val displayed = if (streamed != null) ServerPlayback.file(c, file) else File(folder(c), file)
+        if (displayed.isFile) ExcludedTitles.retainArtwork(c, title, displayed)
         val edit = p.edit()
         before.keys.filter { key ->
             key.startsWith("previous_") || key.startsWith("card") ||
                 key in setOf("file", "title", "sourceId", "action", "cert", "availabilityDay")
         }.forEach(edit::remove)
-        val excluded = (p.getStringSet("excludedTitles", emptySet()) ?: emptySet()).toMutableSet()
-        excluded.add(title)
-        edit.putStringSet("excludedTitles", excluded).putInt("count", keep.size)
+        edit.putStringSet("excludedTitles", excluded + title).putInt("count", keep.size)
+        if (server != null) edit.putString(ExcludedTitles.serverKey(title), server)
+        if (streamed != null) {
+            val remaining = streamed.images.filterNot { it.card.title == title }
+            edit.putString(ServerPlayback.MANIFEST, streamed.copy(images = remaining).json())
+        }
         keep.forEachIndexed { n, card ->
             val prefix = when (n) { 0 -> ""; 1 -> "previous_"; else -> "card${n}_" }
             edit.putString(prefix + "file", card.file).putString(prefix + "title", card.title)
@@ -132,8 +152,8 @@ object Wallpapers {
                 .putString(prefix + "cert", card.cert)
                 .putString(prefix + "availabilityDay", card.availabilityDay)
         }
-        edit.apply()
-        ServerPlayback.file(c, file).delete()
+        if (!edit.commit()) throw IOException("Couldn’t save the exclusion.")
+        if (streamed != null) ServerPlayback.clearFiles(c)
         removed.forEach { File(folder(c), it.file).delete() }
         notifyProvider(c)
     }
@@ -485,16 +505,20 @@ object Wallpapers {
 
 // Adapted from Sofadrop 1.2.4: return a local JPEG without blocking on the LAN.
 class WallpaperService : Service() {
+    private val shuffle = WallpaperShuffle()
+
     override fun onBind(intent: Intent) = object : IWallpaperProviderService.Stub() {
         override fun getWallpapers(event: Event?): List<Wallpaper> {
-            if (isLauncherCaller(applicationContext)) {
+            val launcher = isLauncherCaller(applicationContext)
+            if (launcher) {
                 FocusPlayback.shared.refreshChannels(applicationContext)
                 FocusPlayback.shared.request(applicationContext, event)?.let { return it }
             }
             Wallpapers.refreshIfDue(applicationContext)
             val images = Wallpapers.rotation(applicationContext)
-            Log.d("Lobbycard", "Provider request: ${event?.javaClass?.simpleName}, count=${images.size}")
-            return images
+            val options = if (launcher && event is Event.TimeElapsed) shuffle.next(images) else images
+            Log.d("Lobbycard", "Provider request: ${event?.javaClass?.simpleName}, count=${options.size}/${images.size}")
+            return options
         }
         override fun getPreferences() = "{}"
         override fun setPreferences(params: String?) = Unit

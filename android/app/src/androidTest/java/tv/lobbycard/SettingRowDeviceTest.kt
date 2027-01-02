@@ -1,8 +1,6 @@
 package tv.lobbycard
 
 import android.text.Layout
-import android.text.Spanned
-import android.text.style.ReplacementSpan
 import android.view.View.MeasureSpec
 import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,30 +29,40 @@ class SettingRowDeviceTest {
         }
     }
 
-    @Test fun longLibraryChoicesKeepBothBadgesAndTheFullAccessibleName() {
+    @Test fun accountStatusAndChannelCountFitOnOneLine() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             val context = instrumentation.targetContext
             val density = context.resources.displayMetrics.density
-            val name = "Favourite films from international festivals and retrospective screenings"
-            val row = SettingRow(context).apply {
-                title = "Library"
-                setIcon(R.drawable.service_jellyfin)
-                setChevron(true)
-                setChoices(name, "Series", provider = "Jellyfin")
+            val width = (300 * density).toInt()
+            val height = (39 * density).toInt()
+            for ((title, status) in listOf("Simkl" to "Connected", "AnimeTV" to "0 of 3")) {
+                val row = SettingRow(context).apply {
+                    this.title = title
+                    setChevron(true)
+                    if (title == "Simkl") {
+                        setIcon(R.drawable.service_simkl_color)
+                        setConnected(true)
+                        value = status
+                    } else {
+                        setIcon(0)
+                        setValueBadge(status)
+                    }
+                }
+                row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                row.layout(0, 0, width, height)
+                val value = (0 until row.childCount).map { row.getChildAt(it) }
+                    .filterIsInstance<TextView>().single { it.text == status }
+                assertEquals(1, value.layout.lineCount)
+                assertTrue(Layout.getDesiredWidth(status, value.paint) <=
+                    value.width - value.paddingLeft - value.paddingRight)
+                if (title == "AnimeTV") {
+                    assertTrue(value.paddingLeft > 0)
+                    assertEquals(value.paddingLeft, value.paddingRight)
+                }
+                assertEquals("$title, $status", row.contentDescription)
             }
-            val width = (332 * density).toInt()
-            val height = (46 * density).toInt()
-            row.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            row.layout(0, 0, width, height)
-            val value = (0 until row.childCount).map { row.getChildAt(it) }
-                .filterIsInstance<TextView>().single { it.text.endsWith("Series") }
-            val text = value.text as Spanned
-            val badges = text.getSpans(0, text.length, ReplacementSpan::class.java)
-            assertEquals(2, badges.size)
-            assertTrue(Layout.getDesiredWidth(text, value.paint) <= value.width)
-            assertEquals("Library, Jellyfin, $name, Series", row.contentDescription)
         }
     }
 }

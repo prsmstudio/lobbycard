@@ -343,6 +343,18 @@ class ServerTests(unittest.TestCase):
         self.assertIn("Family Film", json.loads(
             (Path(engine.DATA_DIR) / "excluded.json").read_text(encoding="utf-8")))
 
+    def test_restore_one_title_is_idempotent_and_keeps_other_exclusions(self):
+        gallery.save_excluded(["Restore me", "Keep excluded"])
+        for _ in range(2):
+            response = self.client.post("/api/excluded/restore", json={"title": "Restore me"})
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(gallery.get_excluded(), ["Keep excluded"])
+        self.assertEqual(self.client.post("/api/excluded/restore", json={"title": []}).status_code, 400)
+        with patch.object(gallery, "_focus_running", True):
+            self.assertEqual(self.client.post("/api/excluded/restore",
+                                              json={"title": "Keep excluded"}).status_code, 409)
+        self.assertEqual(gallery.get_excluded(), ["Keep excluded"])
+
     def test_excluded_titles_and_family_certifications(self):
         (Path(engine.DATA_DIR) / "excluded.json").write_text(json.dumps(["Blocked"]), encoding="utf-8")
         self.assertEqual(engine.load_excluded_titles(), {"Blocked"})

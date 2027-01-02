@@ -62,8 +62,10 @@ def get_excluded():
 
 def save_excluded(excluded):
     os.makedirs(os.path.dirname(EXCLUDE_FILE), exist_ok=True)
-    with open(EXCLUDE_FILE, "w", encoding="utf-8") as f:
+    temp = EXCLUDE_FILE + ".tmp"
+    with open(temp, "w", encoding="utf-8") as f:
         json.dump(excluded, f, indent=2)
+    os.replace(temp, EXCLUDE_FILE)
 
 def find_key(memory, key):
     """Gallery cards use the image filename as id, but memory is keyed by IMDb id.
@@ -108,19 +110,21 @@ def delete_wallpaper(key):
 
 @app.route("/api/exclude/<key>", methods=["POST"])
 def exclude_wallpaper(key):
-    memory   = get_memory()
-    mkey     = find_key(memory, key)
-    item     = memory.get(mkey) if mkey else None
-    if not item:
-        return jsonify({"error": "Not found"}), 404
-    excluded = get_excluded()
-    title    = item.get("title")
-    if title and title not in excluded:
-        excluded.append(title)
-        save_excluded(excluded)
-    for k in [k for k, v in memory.items() if k == mkey or (title and v.get("title") == title)]:
-        remove_images(memory.pop(k))
-    save_memory(memory)
+    with _gen_lock:
+        if _gen_running or _focus_running:
+            return jsonify(error="Wait for rendering to finish before excluding a title"), 409
+        memory = get_memory()
+        mkey = find_key(memory, key)
+        item = memory.get(mkey) if mkey else None
+        if not item:
+            return jsonify(error="Not found"), 404
+        excluded = get_excluded()
+        title = item.get("title")
+        if title and title not in excluded:
+            save_excluded(excluded + [title])
+        for k in [k for k, v in memory.items() if k == mkey or (title and v.get("title") == title)]:
+            remove_images(memory.pop(k))
+        save_memory(memory)
     return jsonify({"success": True, "excluded": title})
 
 @app.route("/api/excluded/list")
@@ -129,8 +133,26 @@ def list_excluded():
 
 @app.route("/api/excluded/clear", methods=["POST"])
 def clear_excluded():
-    save_excluded([])
+    with _gen_lock:
+        if _gen_running or _focus_running:
+            return jsonify(error="Wait for rendering to finish before restoring titles"), 409
+        save_excluded([])
     return jsonify({"success": True})
+
+
+@app.route("/api/excluded/restore", methods=["POST"])
+def restore_excluded():
+    data = request.get_json(silent=True)
+    title = data.get("title") if isinstance(data, dict) else None
+    if not isinstance(title, str) or not title.strip():
+        return jsonify(error="Missing title"), 400
+    with _gen_lock:
+        if _gen_running or _focus_running:
+            return jsonify(error="Wait for rendering to finish before restoring a title"), 409
+        excluded = get_excluded()
+        if title in excluded:
+            save_excluded([item for item in excluded if item != title])
+    return jsonify(success=True)
 
 
 @app.route("/api/exclude", methods=["POST"])
@@ -139,15 +161,16 @@ def exclude_by_title():
     title = (data.get("title") or "").strip()
     if not title:
         return jsonify({"error": "Missing title"}), 400
-    excluded = get_excluded()
-    if title not in excluded:
-        excluded.append(title)
-        save_excluded(excluded)
-    memory = get_memory()
-    for key in [k for k, v in memory.items() if v.get("title") == title]:
-        remove_images(memory[key])
-        del memory[key]
-    save_memory(memory)
+    with _gen_lock:
+        if _gen_running or _focus_running:
+            return jsonify(error="Wait for rendering to finish before excluding a title"), 409
+        excluded = get_excluded()
+        if title not in excluded:
+            save_excluded(excluded + [title])
+        memory = get_memory()
+        for key in [k for k, v in memory.items() if v.get("title") == title]:
+            remove_images(memory.pop(key))
+        save_memory(memory)
     return jsonify({"success": True, "excluded": title})
 
 # ─────────────────────────────────────────────

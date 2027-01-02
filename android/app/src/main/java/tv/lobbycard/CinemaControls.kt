@@ -41,7 +41,7 @@ internal fun Context.bundledFont(@FontRes id: Int) = requireNotNull(ResourcesCom
 
 private const val VALUE_TEXT_SCALE = .84f
 
-/** Inline values inherit the row's focus colour and aren't separate D-pad targets. */
+/** Inline values follow the row's focus state and aren't separate D-pad targets. */
 private class ValueBox : ReplacementSpan() {
     private val ink = Paint()
     private fun prepare(paint: Paint) {
@@ -62,9 +62,10 @@ private class ValueBox : ReplacementSpan() {
         val unit = paint.textSize
         val mid = y + (paint.ascent() + paint.descent()) / 2
         val radius = unit * .34f
-        ink.color = if (paint.color == Cinema.charcoal) 0x29000000 else 0x24ffffff
+        val active = paint.color == Cinema.charcoal
+        ink.color = if (active) 0x29000000 else 0x24ffffff
         canvas.drawRoundRect(x, mid - unit * .77f, x + width, mid + unit * .77f, radius, radius, ink)
-        ink.color = if (paint.color == Cinema.muted) Cinema.white else paint.color
+        ink.color = if (active) Cinema.charcoal else Cinema.valueText
         canvas.drawText(text, start, end, x + unit / 2, mid - (ink.ascent() + ink.descent()) / 2, ink)
     }
 }
@@ -114,7 +115,7 @@ internal object Cinema {
     val groupFill = Color.rgb(31, 30, 37)
     val groupStroke = 0x14FFFFFF
     val separator = 0x1FFFFFFF
-    val valueText = Color.rgb(198, 194, 189)
+    val valueText = Color.rgb(174, 171, 167)
     val iconText = Color.rgb(227, 223, 217)
     val settingsRail = Color.rgb(32, 32, 33)
     private val fieldFill = Color.rgb(24, 24, 28)
@@ -227,6 +228,7 @@ internal class ChoiceRow<T>(
     private val arrowSpace get() = if (options.size > 1) arrowSlot else 0
     private val valueWidth get() = (reserveWidth - arrowSpace * 2).coerceAtLeast(1)
     private var index = options.indexOf(current).coerceAtLeast(0)
+    private val labels = options.map { format(it).replace('\n', ' ').replace('\r', ' ') }
     val choice get() = options[index]
     var changed: () -> Unit = {}
 
@@ -277,27 +279,39 @@ internal class ChoiceRow<T>(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = View.MeasureSpec.getSize(widthMeasureSpec)
-        val available = (width - edge * 2).coerceAtLeast(2)
-        val reserve = maxOf((available * .40f).toInt(), (choiceSpaceDp * density).toInt())
+        val gap = (8 * density).toInt()
+        val available = (width - edge * 2 - gap).coerceAtLeast(2)
+        resetValueInk()
+        val valueSpace = kotlin.math.ceil(labels.maxOf { valueInk.measureText(it) }).toInt() + 1
+        val reserve = maxOf(valueSpace + arrowSpace * 2, (choiceSpaceDp * density).toInt())
             .coerceIn(1, available / 2)
         if (reserveWidth != reserve) {
             reserveWidth = reserve
-            setPadding(edge, 0, edge + reserve + (8 * density).toInt(), 0)
-            layoutValue()
+            setPadding(edge, 0, edge + reserve + gap, 0)
         }
+        layoutValue()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun resetValueInk() {
+        valueInk.typeface = typeface
+        valueInk.textSize = textSize * .88f
+        valueInk.textScaleX = 1f
     }
 
     private fun layoutValue() {
         if (reserveWidth == 0) return
-        valueInk.typeface = typeface
-        valueInk.textSize = textSize * .88f
-        val value = format(choice).replace('\n', ' ').replace('\r', ' ')
+        resetValueInk()
+        val value = labels[index]
+        val naturalWidth = valueInk.measureText(value)
+        if (naturalWidth > valueWidth) {
+            valueInk.textScaleX = (valueWidth - 1).coerceAtLeast(1) / naturalWidth
+        }
         valueLayout = android.text.StaticLayout.Builder.obtain(value, 0, value.length, valueInk, valueWidth)
             .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
             .setIncludePad(false)
+            .setTextDirection(android.text.TextDirectionHeuristics.LTR)
             .setMaxLines(1)
-            .setEllipsize(TextUtils.TruncateAt.END)
             .build()
     }
 
@@ -308,7 +322,7 @@ internal class ChoiceRow<T>(
         val left = right - reserveWidth
         val value = valueLayout
         if (value != null) {
-            valueInk.color = if (active) Cinema.charcoal else Cinema.white
+            valueInk.color = if (active) Cinema.charcoal else Cinema.valueText
             canvas.save()
             canvas.translate((left + arrowSpace).toFloat(), (height - value.height) / 2f)
             value.draw(canvas)
@@ -465,8 +479,7 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
     private val valueView = TextView(context).apply {
         typeface = context.bundledFont(R.font.inter_medium)
         textSize = 13.5f
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        maxLines = 2
         includeFontPadding = false
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
         setTextColor(Cinema.valueText)
@@ -495,10 +508,9 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = GONE
     }
+    private val valueBadge = surface(0x24ffffff, radiusDp = 5)
     private var currentTitle = ""
     private var currentValue = ""
-    private var choices = emptyList<String>()
-    private var provider = ""
     private var rowActive = false
     private var settingsNavigation = false
     private var colorfulIcon = false
@@ -506,13 +518,6 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
     fun useSettingsSurface(navigateRight: Boolean = true) {
         settingsNavigation = navigateRight
         titleView.maxLines = 2
-        if (subtitleView.visibility == GONE) {
-            rowText.layoutParams = (rowText.layoutParams as LayoutParams).apply {
-                width = 0
-                weight = 1.4f
-            }
-            updateValueVisibility()
-        }
         background = StateListDrawable().apply {
             addState(states[0], surface(0xffb8b8b8.toInt()))
             addState(states[1], surface(0xffd0d0d0.toInt()))
@@ -527,10 +532,6 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
         subtitleView.maxLines = 2
         subtitleView.includeFontPadding = false
         subtitleView.visibility = VISIBLE
-        rowText.layoutParams = (rowText.layoutParams as LayoutParams).apply {
-            width = 0
-            weight = 1f
-        }
         updateValueVisibility()
         describe()
     }
@@ -552,20 +553,18 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
         }
     var value: String
         get() = currentValue
-        set(text) {
-            choices = emptyList()
-            currentValue = text
-            valueView.text = text
-            updateValueVisibility()
-            describe()
-        }
+        set(text) = setValue(text, badge = false)
 
-    fun setChoices(vararg values: String, provider: String = "") {
-        this.provider = provider
-        choices = values.toList()
-        currentValue = (listOf(provider) + choices).filter { it.isNotEmpty() }.joinToString(", ")
+    fun setValueBadge(text: String) = setValue(text, badge = true)
+
+    private fun setValue(text: String, badge: Boolean) {
+        currentValue = text
+        valueView.text = text
+        valueView.background = if (badge) valueBadge else null
+        valueView.setPadding(if (badge) dp(7) else 0, if (badge) dp(4) else 0,
+            if (badge) dp(7) else 0, if (badge) dp(4) else 0)
+        valueBadge.setColor(if (rowActive) 0x29000000 else 0x24ffffff)
         updateValueVisibility()
-        showChoices()
         describe()
     }
 
@@ -573,24 +572,23 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
         valueView.visibility = if (subtitleView.visibility == VISIBLE || currentValue.isEmpty()) GONE else VISIBLE
     }
 
-    private fun showChoices() {
-        if (choices.isEmpty()) return
-        val available = valueView.width
-        val paint = valueView.paint
-        val labels = choices.toTypedArray()
-        var display = boxed(provider, *labels)
-        // The leading icon already identifies the provider. Keep the media filter readable.
-        if (available > 0 && provider.isNotEmpty() && Layout.getDesiredWidth(display, paint) > available) {
-            display = boxed("", *labels)
-            val overflow = Layout.getDesiredWidth(display, paint) - available
-            if (overflow > 0) {
-                val ink = TextPaint(paint).apply { textSize *= VALUE_TEXT_SCALE }
-                val width = (ink.measureText(labels[0]) - overflow - 1).coerceAtLeast(0f)
-                labels[0] = TextUtils.ellipsize(labels[0], ink, width, TextUtils.TruncateAt.END).toString()
-                display = boxed("", *labels)
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (valueView.visibility == VISIBLE) {
+            // Size the value and its padding at the same font size used to draw it.
+            val textWidth = kotlin.math.ceil(Layout.getDesiredWidth(currentValue, valueView.paint)).toInt() + 1
+            val desired = textWidth + valueView.paddingLeft + valueView.paddingRight
+            val cap = if (View.MeasureSpec.getMode(widthMeasureSpec) == View.MeasureSpec.UNSPECIFIED) desired else {
+                val adornments = listOf(iconView, connectedDot, chevron).filter { it.visibility != GONE }.sumOf {
+                    val params = it.layoutParams as LayoutParams
+                    params.width + params.marginStart + params.marginEnd
+                }
+                val available = View.MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight -
+                    adornments - dp(18)
+                (available * .55f).toInt().coerceAtLeast(1)
             }
+            valueView.layoutParams.width = minOf(desired, cap)
         }
-        valueView.text = display
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     init {
@@ -606,19 +604,16 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
             addState(states[2], surface(Color.TRANSPARENT))
         }
         addView(iconView, LayoutParams(dp(20), dp(20)))
-        addView(rowText, LayoutParams(-2, -1).apply { marginStart = dp(10) })
-        addView(valueView, LayoutParams(0, -1, 1f).apply { marginStart = dp(8) })
-        valueView.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft) showChoices()
-        }
+        addView(rowText, LayoutParams(0, -1, 1f).apply { marginStart = dp(10) })
+        addView(valueView, LayoutParams(-2, -2).apply { marginStart = dp(8) })
         addView(connectedDot, LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         addView(chevron, LayoutParams(dp(14), dp(14)).apply { marginStart = dp(4) })
         chevron.visibility = View.GONE
         describe()
     }
 
-    private fun surface(fill: Int) = GradientDrawable().apply {
-        cornerRadius = 11 * density
+    private fun surface(fill: Int, radiusDp: Int = 11) = GradientDrawable().apply {
+        cornerRadius = radiusDp * density
         setColor(fill)
     }
 
@@ -661,6 +656,7 @@ internal class SettingRow(context: Context) : LinearLayout(context) {
         rowActive = active
         titleView.setTextColor(if (active) Cinema.charcoal else Cinema.white)
         valueView.setTextColor(if (active) Cinema.charcoal else Cinema.valueText)
+        valueBadge.setColor(if (active) 0x29000000 else 0x24ffffff)
         subtitleView.setTextColor(if (active) Cinema.charcoal else Cinema.valueText)
         val tint = ColorStateList.valueOf(if (active) Cinema.charcoal else Cinema.iconText)
         if (!colorfulIcon) iconView.setImageTintList(tint)

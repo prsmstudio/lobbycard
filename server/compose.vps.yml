@@ -1,7 +1,7 @@
 services:
   lobbycard:
     build: .
-    image: ghcr.io/prsmstudio/lobbycard:1.7.2
+    image: ghcr.io/prsmstudio/lobbycard:2.0.0
     container_name: lobbycard
     restart: unless-stopped
     env_file:

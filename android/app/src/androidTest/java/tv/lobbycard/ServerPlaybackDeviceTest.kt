@@ -82,6 +82,16 @@ class ServerPlaybackDeviceTest {
             Wallpapers.exclude(context, cached.file, cached.title)
             assertNull(ServerPlayback.resolve(context, cached.file))
             assertEquals(7, Wallpapers.rotation(context).size)
+            val thumbnail = ExcludedTitles.thumbnail(context, cached.title)
+            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(thumbnail.path, options)
+            assertEquals(480, options.outWidth)
+            assertEquals(270, options.outHeight)
+            ExcludedTitles.restore(context, cached.title)
+            assertFalse(thumbnail.exists())
+            assertFalse(cached.title in ExcludedTitles.titles(context))
+            assertFalse(ServerPlayback.file(context, cached.file).exists())
+            assertFalse(ServerPlayback.current(context)!!.images.any { it.card.title == cached.title })
         } finally {
             socket.close()
             server.join(1000)

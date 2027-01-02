@@ -7,6 +7,9 @@ import android.util.Log
 import android.widget.ImageView
 import android.widget.TextView
 
+internal fun previewThemeCaption(theme: String, title: String): CharSequence =
+    boxed("", theme).append("  ").append(title)
+
 /** One editor session. Only the original art is fetched; slider changes stay on the TV. */
 internal class LookPreview(
     private val activity: Activity, private val image: ImageView, private val caption: TextView,
@@ -140,7 +143,8 @@ internal class LookPreview(
                     return@runOnUiThread
                 }
                 if (bitmap != null) image.setImageBitmap(bitmap)
-                caption.text = if (bitmap != null) "${settings.backdropLabel(theme)}  ·  $description" else "Preview unavailable"
+                caption.text = if (bitmap != null) previewThemeCaption(settings.backdropLabel(theme), description)
+                    else "Preview unavailable"
             }
         }
     }
